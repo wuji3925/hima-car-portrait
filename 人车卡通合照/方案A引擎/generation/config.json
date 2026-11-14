@@ -50,6 +50,28 @@
       "supports": ["offline", "test_only"],
       "synthetic": true,
       "fixture": "车模穿搭与站位_V4/试装用头部/M1_商务西装.png"
+    },
+    "comfyui": {
+      "kind": "comfy",
+      "version": "1.0",
+      "base_url_env": "COMFYUI_BASE_URL",
+      "base_url_default": "http://127.0.0.1:8188",
+      "workflow": "workflows/head_img2img_api.json",
+      "node_map": {
+        "load_image": "1",
+        "positive": "6",
+        "negative": "7",
+        "sampler": "3",
+        "save": "8",
+        "output_node": "8"
+      },
+      "negative_prompt": "shoulders, clothes, base, extra face, text, watermark, border, background, deformed face, changed identity, jpeg artifacts",
+      "denoise": 0.5,
+      "seed": -1,
+      "alpha_mode": "local",
+      "timeout_seconds": 300,
+      "poll_interval_seconds": 0.6,
+      "supports": ["local_gpu", "no_api_key", "debug"]
     }
   }
 }

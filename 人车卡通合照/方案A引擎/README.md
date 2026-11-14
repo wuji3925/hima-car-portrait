@@ -42,6 +42,12 @@ E=人车卡通合照/方案A引擎/run_pipeline.py
 
 # 7. 生成子系统契约测试（换 Provider 后必跑）
 cd 人车卡通合照/方案A引擎 && ../../.venv/bin/python -m generation.conformance --offline
+
+# 8. ComfyUI 调试通道（那台电脑没开机时用假服务验证协议）
+cd 人车卡通合照/方案A引擎
+../../.venv/bin/python -m generation.mock_comfy_server --port 8189          # 终端 A
+COMFYUI_BASE_URL=http://127.0.0.1:8189 ../../.venv/bin/python -m generation.conformance --offline  # 终端 B
+# 真机：HIMA_HEAD_PROVIDER=comfyui COMFYUI_BASE_URL=http://<IP>:8188 ...app/server.py
 ```
 
 常用参数：
@@ -74,6 +80,7 @@ cd 人车卡通合照/方案A引擎 && ../../.venv/bin/python -m generation.conf
 | `generation/` | **供应商无关的生成子系统**：10 套穿搭专属提示词规格、可替换 Provider、统一验收与契约测试，见 [生成子系统_系统结构.md](./生成子系统_系统结构.md) |
 | `app/` | 可运行的移动端单页 App 与异步任务服务，见 [app/README.md](./app/README.md) |
 | `传统卡通化与AI生图_研究与约束方案.md` | 三代卡通化技术对比、AI 五层约束方案与上线形态 |
+| `ComfyUI调试通道_搭建与接入指南.md` | 用另一台电脑的 ComfyUI 开源模型做零成本调试：跨机连接、工作流、模型清单、许可风险与调试顺序 |
 | `output/` | 成片、QA JSON、自检报告、覆盖度报告（gitignore） |
 
 ## 三道闸门

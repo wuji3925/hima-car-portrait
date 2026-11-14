@@ -65,7 +65,8 @@ def run(offline_only: bool = False) -> dict:
         kind = desc["kind"]
         entry = {"provider": name, "kind": kind, "model": desc.get("model"),
                  "status": "SKIP", "checks": {}, "error": None}
-        if offline_only and kind not in ("local_npr", "fixture"):
+        # 离线模式只跳过需要公网凭证的云端 API；本地/局域网的 ComfyUI 允许参与验证。
+        if offline_only and kind == "http_json":
             entry["error"] = "离线模式跳过云端 Provider"
             results.append(entry)
             continue
@@ -80,6 +81,8 @@ def run(offline_only: bool = False) -> dict:
                        tuple(asset.image.size) == specs.target_size(specs.get_spec("M1")))
             val_ok = bool(asset.diagnostics["final_validation"]["ok"])
             hash_ok = asset.provenance["prompt_hash"] == hashes["M1"]
+            # 防止「静默降级到兜底」被误判为被测 Provider 通过。
+            correct_provider = asset.provenance["provider"] == name
 
             with tempfile.TemporaryDirectory() as td:
                 hp = Path(td) / "head.png"
@@ -95,6 +98,7 @@ def run(offline_only: bool = False) -> dict:
                 "contract_head_asset": head_ok,
                 "output_validation": val_ok,
                 "prompt_hash_stable": hash_ok,
+                "correct_provider": correct_provider,
                 "vehicle_qa_pass": qa_ok,
                 "mismatched_pixels": report["measurements"]["mismatched_pixels"],
             }
