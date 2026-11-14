@@ -1,0 +1,87 @@
+# 方案 A 引擎
+
+把「车辆/车色/服装/场景离线固定，线上 AI 只做个性化头部，程序分层合成」这条主架构
+（见 `../全系车辆固定构图_生成与接入方案_V0.2.md`）变成可运行、可验收的代码。
+
+- 设计决策、验收标准与已知缺口：[方案A_落地规范_V1.0.md](./方案A_落地规范_V1.0.md)
+- 只依赖 Pillow + numpy，不调用任何生图接口，不改动本仓库既有素材。
+
+## 安装
+
+在仓库根目录：
+
+```sh
+python3 -m venv .venv
+./.venv/bin/pip install -r 人车卡通合照/方案A引擎/requirements.txt
+```
+
+## 常用命令
+
+```sh
+E=人车卡通合照/方案A引擎/run_pipeline.py
+
+# 1. 从三套既有索引生成统一真值包（素材变动后必须重跑）
+./.venv/bin/python 人车卡通合照/方案A引擎/build_manifest.py
+
+# 2. 三道闸门自检：正常成片 PASS、注入车层故障 REJECT、素材哈希防篡改
+./.venv/bin/python $E --self-test
+
+# 3. 全系就绪度体检（不生成图片）
+./.venv/bin/python $E --coverage
+
+# 4. 生成一张成片
+./.venv/bin/python $E \
+  --model stelato-g9 --color 墨岭绿 --look M1 --background 茶卡盐湖
+
+# 5. 换成 AI 生成的透明头部（线上个性化入口）
+./.venv/bin/python $E --head /path/to/ai_head.png --look F2 --background 桂林漓江
+```
+
+常用参数：
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--model` | `stelato-g9` | 车型 ID，见 `真值包.json` |
+| `--color` | `墨岭绿` | 该车型下的车色名 |
+| `--look` | `M1` | 穿搭 ID，M1–M5 / F1–F5 |
+| `--background` | `茶卡盐湖` | 背景名，共 10 张 |
+| `--head` | 无 | AI 生成的透明头部 PNG，省略则用示例头部 |
+| `--allow-unreviewed` | 关 | 允许「待审」车色出图，**仅限本地 POC** |
+| `--inject-fault` | 关 | 故意改动车层 1 个像素，用于验证 QA 会拒收 |
+| `--self-test` | 关 | 正常 + 故障 + 哈希篡改三组自检 |
+| `--coverage` | 关 | 输出 22 款车的就绪度清单 |
+| `--refresh-manifest` | 关 | 重新生成真值包 |
+| `--out` | `方案A引擎/output` | 产物目录 |
+
+## 目录
+
+| 文件 | 作用 |
+| --- | --- |
+| `真值包.json` | 统一资产清单 + SHA-256 + 坐标 + 发布/QA 规则 |
+| `build_manifest.py` | 从 `车型索引.json`、`动作与定位.json`、`背景索引.json` 生成真值包 |
+| `compose.py` | 确定性分层合成；车层零重绘，支持 combined / separate 两种人物 schema |
+| `qa.py` | 运行时车区域逐像素一致性闸门 |
+| `labeling.py` | 显式 AI 角标 + PNG 隐式元数据 |
+| `run_pipeline.py` | CLI：合成 → QA → 标识 → 成片与报告 |
+| `output/` | 成片、QA JSON、自检报告、覆盖度报告（gitignore） |
+
+## 三道闸门
+
+1. **发布准入**：只有 `已通过同框架对照` / `沿用既有车色` 的组合放行，其余默认拒绝。
+2. **素材冻结**：所有图层 SHA-256 与真值包一致，素材被替换即拦截。
+3. **车区域一致性**：车层合成后拍参考快照，最终成片在「只有车层」的像素上逐像素比对，
+   差异 > 0 即拒收；同时限制人物遮挡车的比例不超过 45%。
+
+`--self-test` 会故意改动车层 1 个像素并断言被拒收，避免闸门变成摆设。
+
+> QA PASS 只证明成片里的车与母版一致；母版与实车是否一致，仍由品牌逐款审图决定。
+
+## 常见问题
+
+- **`MissingFitError`**：该车型还没有 V4 站位参数。目前 `动作与定位.json` 只覆盖
+  `stelato-g9` / `maextro-s800-grand-design` / `maextro-v800` 三款代表车型。
+- **车色未验收**：`status` 带「待审」的组合拒绝出图；本地验证可加 `--allow-unreviewed`。
+- **QA 意外 REJECT**：先看 `output/*_qa.json` 的 `reject_reasons` 与
+  `feathered_edge_pixels`，不要直接调大 `rgb_tolerance`。
+- **中文角标变英文**：字体回退到 PIL 默认字体时会输出 `AI GENERATED`；
+  本引擎在 macOS 上优先使用 STHeiti / Hiragino / Songti。
