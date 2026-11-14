@@ -1,0 +1,89 @@
+{
+  "canvas": [
+    1254,
+    1254
+  ],
+  "projected_body_width": 1176,
+  "front_tire_baseline": 995,
+  "person_sole_baseline": 1060,
+  "background": "人车卡通合照/首轮可切换样张/assets/court.png",
+  "head": "人车卡通合照/首轮可切换样张/assets/original-head.png",
+  "body": "人车卡通合照/首轮可切换样张/assets/body.png",
+  "models": [
+    {
+      "model": "享界 G9",
+      "color": "墨岭绿",
+      "vehicle_class": "SUV",
+      "car_source": "人车卡通合照/首轮可切换样张/assets/g9-green.png",
+      "photo_reference": "车型及颜色参考/享界 G9/墨岭绿/DM_20261112232533_003.jpg",
+      "source_alpha_bounds": [
+        109,
+        135,
+        1547,
+        881
+      ],
+      "car_xywh": [
+        39,
+        385,
+        1176,
+        610
+      ],
+      "person_scale": 0.85,
+      "person_xy": [
+        115,
+        156
+      ],
+      "file": "享界 G9_墨岭绿.png"
+    },
+    {
+      "model": "尊界 S800 典藏大观",
+      "color": "旭日曜金",
+      "vehicle_class": "轿车",
+      "car_source": "人车卡通合照/首轮可切换样张/assets/s800-gold.png",
+      "photo_reference": "车型及颜色参考/尊界 S800 Grand Design 典藏大观/旭日曜金/96AA1EC432413925E114297F60ED85D8.jpg",
+      "source_alpha_bounds": [
+        36,
+        182,
+        1621,
+        779
+      ],
+      "car_xywh": [
+        39,
+        552,
+        1176,
+        443
+      ],
+      "person_scale": 0.85,
+      "person_xy": [
+        33,
+        156
+      ],
+      "file": "尊界 S800 典藏大观_旭日曜金.png"
+    },
+    {
+      "model": "尊界 V680",
+      "color": "凌云墨白",
+      "vehicle_class": "MPV",
+      "car_source": "人车卡通合照/车辆母版/尊界V680/凌云墨白_母版候选_V1.png",
+      "photo_reference": "车型及颜色参考/尊界 V680/凌云墨白/B970F141AE4BB1E98C301D63D51BD1D8.jpg",
+      "source_alpha_bounds": [
+        77,
+        120,
+        1726,
+        799
+      ],
+      "car_xywh": [
+        39,
+        511,
+        1176,
+        484
+      ],
+      "person_scale": 0.85,
+      "person_xy": [
+        -64,
+        156
+      ],
+      "file": "尊界 V680_凌云墨白.png"
+    }
+  ]
+}

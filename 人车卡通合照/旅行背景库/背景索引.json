@@ -1,0 +1,2140 @@
+{
+  "size": [
+    1252,
+    939
+  ],
+  "backgrounds": [
+    {
+      "id": 1,
+      "name": "茶卡盐湖",
+      "kind": "实景灵感",
+      "file": "纯背景/01_茶卡盐湖.jpg",
+      "preview": "人车合照/01_茶卡盐湖.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          120,
+          140,
+          1114,
+          836
+        ],
+        "M1/maextro-s800-grand-design": [
+          68,
+          144,
+          1114,
+          836
+        ],
+        "M1/maextro-v800": [
+          66,
+          144,
+          1114,
+          836
+        ],
+        "M2/stelato-g9": [
+          77,
+          152,
+          1114,
+          836
+        ],
+        "M2/maextro-s800-grand-design": [
+          68,
+          159,
+          1114,
+          836
+        ],
+        "M2/maextro-v800": [
+          66,
+          158,
+          1114,
+          836
+        ],
+        "M3/stelato-g9": [
+          77,
+          161,
+          1114,
+          836
+        ],
+        "M3/maextro-s800-grand-design": [
+          68,
+          161,
+          1114,
+          836
+        ],
+        "M3/maextro-v800": [
+          66,
+          161,
+          1114,
+          836
+        ],
+        "M4/stelato-g9": [
+          240,
+          169,
+          1033,
+          775
+        ],
+        "M4/maextro-s800-grand-design": [
+          232,
+          185,
+          1033,
+          775
+        ],
+        "M4/maextro-v800": [
+          230,
+          178,
+          1033,
+          775
+        ],
+        "M5/stelato-g9": [
+          120,
+          147,
+          1114,
+          836
+        ],
+        "M5/maextro-s800-grand-design": [
+          68,
+          150,
+          1114,
+          836
+        ],
+        "M5/maextro-v800": [
+          66,
+          150,
+          1114,
+          836
+        ],
+        "F1/stelato-g9": [
+          120,
+          131,
+          1114,
+          836
+        ],
+        "F1/maextro-s800-grand-design": [
+          68,
+          96,
+          1114,
+          836
+        ],
+        "F1/maextro-v800": [
+          110,
+          89,
+          1114,
+          836
+        ],
+        "F2/stelato-g9": [
+          120,
+          133,
+          1114,
+          836
+        ],
+        "F2/maextro-s800-grand-design": [
+          68,
+          142,
+          1114,
+          836
+        ],
+        "F2/maextro-v800": [
+          66,
+          142,
+          1114,
+          836
+        ],
+        "F3/stelato-g9": [
+          120,
+          141,
+          1114,
+          836
+        ],
+        "F3/maextro-s800-grand-design": [
+          68,
+          145,
+          1114,
+          836
+        ],
+        "F3/maextro-v800": [
+          66,
+          145,
+          1114,
+          836
+        ],
+        "F4/stelato-g9": [
+          240,
+          169,
+          1033,
+          775
+        ],
+        "F4/maextro-s800-grand-design": [
+          232,
+          179,
+          1033,
+          775
+        ],
+        "F4/maextro-v800": [
+          230,
+          179,
+          1033,
+          775
+        ],
+        "F5/stelato-g9": [
+          77,
+          154,
+          1114,
+          836
+        ],
+        "F5/maextro-s800-grand-design": [
+          68,
+          161,
+          1114,
+          836
+        ],
+        "F5/maextro-v800": [
+          66,
+          161,
+          1114,
+          836
+        ]
+      },
+      "brightness": 1.105,
+      "saturation": 1.07,
+      "shadowStrength": 0.74
+    },
+    {
+      "id": 2,
+      "name": "布达拉宫",
+      "kind": "实景灵感",
+      "file": "纯背景/02_布达拉宫.jpg",
+      "preview": "人车合照/02_布达拉宫.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          154,
+          176,
+          1058,
+          793
+        ],
+        "M1/maextro-s800-grand-design": [
+          104,
+          152,
+          1102,
+          826
+        ],
+        "M1/maextro-v800": [
+          103,
+          152,
+          1102,
+          826
+        ],
+        "M2/stelato-g9": [
+          113,
+          160,
+          1102,
+          826
+        ],
+        "M2/maextro-s800-grand-design": [
+          104,
+          167,
+          1102,
+          826
+        ],
+        "M2/maextro-v800": [
+          103,
+          165,
+          1102,
+          826
+        ],
+        "M3/stelato-g9": [
+          113,
+          169,
+          1102,
+          826
+        ],
+        "M3/maextro-s800-grand-design": [
+          104,
+          169,
+          1102,
+          826
+        ],
+        "M3/maextro-v800": [
+          103,
+          169,
+          1102,
+          826
+        ],
+        "M4/stelato-g9": [
+          189,
+          177,
+          1020,
+          765
+        ],
+        "M4/maextro-s800-grand-design": [
+          104,
+          141,
+          1102,
+          826
+        ],
+        "M4/maextro-v800": [
+          103,
+          133,
+          1102,
+          826
+        ],
+        "M5/stelato-g9": [
+          113,
+          155,
+          1102,
+          826
+        ],
+        "M5/maextro-s800-grand-design": [
+          104,
+          158,
+          1102,
+          826
+        ],
+        "M5/maextro-v800": [
+          103,
+          158,
+          1102,
+          826
+        ],
+        "F1/stelato-g9": [
+          239,
+          168,
+          1058,
+          793
+        ],
+        "F1/maextro-s800-grand-design": [
+          190,
+          105,
+          1102,
+          826
+        ],
+        "F1/maextro-v800": [
+          144,
+          128,
+          1058,
+          793
+        ],
+        "F2/stelato-g9": [
+          154,
+          169,
+          1058,
+          793
+        ],
+        "F2/maextro-s800-grand-design": [
+          104,
+          150,
+          1102,
+          826
+        ],
+        "F2/maextro-v800": [
+          103,
+          150,
+          1102,
+          826
+        ],
+        "F3/stelato-g9": [
+          154,
+          177,
+          1058,
+          793
+        ],
+        "F3/maextro-s800-grand-design": [
+          104,
+          153,
+          1102,
+          826
+        ],
+        "F3/maextro-v800": [
+          103,
+          153,
+          1102,
+          826
+        ],
+        "F4/stelato-g9": [
+          189,
+          177,
+          1020,
+          765
+        ],
+        "F4/maextro-s800-grand-design": [
+          104,
+          134,
+          1102,
+          826
+        ],
+        "F4/maextro-v800": [
+          103,
+          134,
+          1102,
+          826
+        ],
+        "F5/stelato-g9": [
+          113,
+          162,
+          1102,
+          826
+        ],
+        "F5/maextro-s800-grand-design": [
+          104,
+          169,
+          1102,
+          826
+        ],
+        "F5/maextro-v800": [
+          103,
+          169,
+          1102,
+          826
+        ]
+      },
+      "brightness": 1.105,
+      "saturation": 1.04,
+      "shadowStrength": 0.92
+    },
+    {
+      "id": 3,
+      "name": "桂林漓江",
+      "kind": "实景灵感",
+      "file": "纯背景/03_桂林漓江.jpg",
+      "preview": "人车合照/03_桂林漓江.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          137,
+          156,
+          1089,
+          817
+        ],
+        "M1/maextro-s800-grand-design": [
+          129,
+          160,
+          1089,
+          817
+        ],
+        "M1/maextro-v800": [
+          127,
+          160,
+          1089,
+          817
+        ],
+        "M2/stelato-g9": [
+          137,
+          168,
+          1089,
+          817
+        ],
+        "M2/maextro-s800-grand-design": [
+          129,
+          175,
+          1089,
+          817
+        ],
+        "M2/maextro-v800": [
+          127,
+          173,
+          1089,
+          817
+        ],
+        "M3/stelato-g9": [
+          137,
+          177,
+          1089,
+          817
+        ],
+        "M3/maextro-s800-grand-design": [
+          129,
+          177,
+          1089,
+          817
+        ],
+        "M3/maextro-v800": [
+          127,
+          177,
+          1089,
+          817
+        ],
+        "M4/stelato-g9": [
+          286,
+          186,
+          1008,
+          756
+        ],
+        "M4/maextro-s800-grand-design": [
+          278,
+          202,
+          1008,
+          756
+        ],
+        "M4/maextro-v800": [
+          276,
+          194,
+          1008,
+          756
+        ],
+        "M5/stelato-g9": [
+          137,
+          163,
+          1089,
+          817
+        ],
+        "M5/maextro-s800-grand-design": [
+          129,
+          165,
+          1089,
+          817
+        ],
+        "M5/maextro-v800": [
+          127,
+          165,
+          1089,
+          817
+        ],
+        "F1/stelato-g9": [
+          137,
+          147,
+          1089,
+          817
+        ],
+        "F1/maextro-s800-grand-design": [
+          129,
+          113,
+          1089,
+          817
+        ],
+        "F1/maextro-v800": [
+          127,
+          106,
+          1089,
+          817
+        ],
+        "F2/stelato-g9": [
+          137,
+          149,
+          1089,
+          817
+        ],
+        "F2/maextro-s800-grand-design": [
+          129,
+          158,
+          1089,
+          817
+        ],
+        "F2/maextro-v800": [
+          127,
+          158,
+          1089,
+          817
+        ],
+        "F3/stelato-g9": [
+          137,
+          157,
+          1089,
+          817
+        ],
+        "F3/maextro-s800-grand-design": [
+          129,
+          161,
+          1089,
+          817
+        ],
+        "F3/maextro-v800": [
+          127,
+          161,
+          1089,
+          817
+        ],
+        "F4/stelato-g9": [
+          286,
+          186,
+          1008,
+          756
+        ],
+        "F4/maextro-s800-grand-design": [
+          278,
+          195,
+          1008,
+          756
+        ],
+        "F4/maextro-v800": [
+          276,
+          195,
+          1008,
+          756
+        ],
+        "F5/stelato-g9": [
+          137,
+          170,
+          1089,
+          817
+        ],
+        "F5/maextro-s800-grand-design": [
+          129,
+          177,
+          1089,
+          817
+        ],
+        "F5/maextro-v800": [
+          127,
+          177,
+          1089,
+          817
+        ]
+      },
+      "brightness": 1.095,
+      "saturation": 1.04,
+      "shadowStrength": 0.82
+    },
+    {
+      "id": 4,
+      "name": "鸣沙山月牙泉",
+      "kind": "实景灵感",
+      "file": "纯背景/04_鸣沙山月牙泉.jpg",
+      "preview": "人车合照/04_鸣沙山月牙泉.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          198,
+          181,
+          1064,
+          798
+        ],
+        "M1/maextro-s800-grand-design": [
+          190,
+          186,
+          1064,
+          798
+        ],
+        "M1/maextro-v800": [
+          188,
+          186,
+          1064,
+          798
+        ],
+        "M2/stelato-g9": [
+          198,
+          193,
+          1064,
+          798
+        ],
+        "M2/maextro-s800-grand-design": [
+          190,
+          200,
+          1064,
+          798
+        ],
+        "M2/maextro-v800": [
+          188,
+          198,
+          1064,
+          798
+        ],
+        "M3/stelato-g9": [
+          198,
+          202,
+          1064,
+          798
+        ],
+        "M3/maextro-s800-grand-design": [
+          190,
+          202,
+          1064,
+          798
+        ],
+        "M3/maextro-v800": [
+          188,
+          202,
+          1064,
+          798
+        ],
+        "M4/stelato-g9": [
+          309,
+          212,
+          983,
+          737
+        ],
+        "M4/maextro-s800-grand-design": [
+          266,
+          227,
+          983,
+          737
+        ],
+        "M4/maextro-v800": [
+          300,
+          220,
+          983,
+          737
+        ],
+        "M5/stelato-g9": [
+          198,
+          188,
+          1064,
+          798
+        ],
+        "M5/maextro-s800-grand-design": [
+          190,
+          191,
+          1064,
+          798
+        ],
+        "M5/maextro-v800": [
+          188,
+          191,
+          1064,
+          798
+        ],
+        "F1/stelato-g9": [
+          233,
+          173,
+          1064,
+          798
+        ],
+        "F1/maextro-s800-grand-design": [
+          190,
+          140,
+          1064,
+          798
+        ],
+        "F1/maextro-v800": [
+          188,
+          133,
+          1064,
+          798
+        ],
+        "F2/stelato-g9": [
+          198,
+          175,
+          1064,
+          798
+        ],
+        "F2/maextro-s800-grand-design": [
+          190,
+          184,
+          1064,
+          798
+        ],
+        "F2/maextro-v800": [
+          188,
+          184,
+          1064,
+          798
+        ],
+        "F3/stelato-g9": [
+          198,
+          182,
+          1064,
+          798
+        ],
+        "F3/maextro-s800-grand-design": [
+          190,
+          186,
+          1064,
+          798
+        ],
+        "F3/maextro-v800": [
+          188,
+          186,
+          1064,
+          798
+        ],
+        "F4/stelato-g9": [
+          309,
+          212,
+          983,
+          737
+        ],
+        "F4/maextro-s800-grand-design": [
+          225,
+          168,
+          1064,
+          798
+        ],
+        "F4/maextro-v800": [
+          264,
+          196,
+          1020,
+          765
+        ],
+        "F5/stelato-g9": [
+          198,
+          195,
+          1064,
+          798
+        ],
+        "F5/maextro-s800-grand-design": [
+          190,
+          202,
+          1064,
+          798
+        ],
+        "F5/maextro-v800": [
+          188,
+          202,
+          1064,
+          798
+        ]
+      },
+      "brightness": 1.12,
+      "saturation": 1.06,
+      "shadowStrength": 0.93
+    },
+    {
+      "id": 5,
+      "name": "黄山云海",
+      "kind": "实景灵感",
+      "file": "纯背景/05_黄山云海.jpg",
+      "preview": "人车合照/05_黄山云海.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          93,
+          100,
+          1177,
+          883
+        ],
+        "M1/maextro-s800-grand-design": [
+          -4,
+          104,
+          1177,
+          883
+        ],
+        "M1/maextro-v800": [
+          -6,
+          104,
+          1177,
+          883
+        ],
+        "M2/stelato-g9": [
+          93,
+          113,
+          1177,
+          883
+        ],
+        "M2/maextro-s800-grand-design": [
+          -4,
+          120,
+          1177,
+          883
+        ],
+        "M2/maextro-v800": [
+          -6,
+          118,
+          1177,
+          883
+        ],
+        "M3/stelato-g9": [
+          93,
+          122,
+          1177,
+          883
+        ],
+        "M3/maextro-s800-grand-design": [
+          -4,
+          122,
+          1177,
+          883
+        ],
+        "M3/maextro-v800": [
+          -6,
+          122,
+          1177,
+          883
+        ],
+        "M4/stelato-g9": [
+          82,
+          127,
+          1096,
+          822
+        ],
+        "M4/maextro-s800-grand-design": [
+          -4,
+          92,
+          1177,
+          883
+        ],
+        "M4/maextro-v800": [
+          -6,
+          84,
+          1177,
+          883
+        ],
+        "M5/stelato-g9": [
+          93,
+          107,
+          1177,
+          883
+        ],
+        "M5/maextro-s800-grand-design": [
+          -4,
+          110,
+          1177,
+          883
+        ],
+        "M5/maextro-v800": [
+          -6,
+          110,
+          1177,
+          883
+        ],
+        "F1/stelato-g9": [
+          93,
+          90,
+          1177,
+          883
+        ],
+        "F1/maextro-s800-grand-design": [
+          40,
+          54,
+          1177,
+          883
+        ],
+        "F1/maextro-v800": [
+          82,
+          46,
+          1177,
+          883
+        ],
+        "F2/stelato-g9": [
+          93,
+          92,
+          1177,
+          883
+        ],
+        "F2/maextro-s800-grand-design": [
+          -4,
+          102,
+          1177,
+          883
+        ],
+        "F2/maextro-v800": [
+          -6,
+          102,
+          1177,
+          883
+        ],
+        "F3/stelato-g9": [
+          93,
+          101,
+          1177,
+          883
+        ],
+        "F3/maextro-s800-grand-design": [
+          -4,
+          105,
+          1177,
+          883
+        ],
+        "F3/maextro-v800": [
+          -6,
+          105,
+          1177,
+          883
+        ],
+        "F4/stelato-g9": [
+          125,
+          127,
+          1096,
+          822
+        ],
+        "F4/maextro-s800-grand-design": [
+          10,
+          138,
+          1096,
+          822
+        ],
+        "F4/maextro-v800": [
+          -6,
+          85,
+          1177,
+          883
+        ],
+        "F5/stelato-g9": [
+          93,
+          115,
+          1177,
+          883
+        ],
+        "F5/maextro-s800-grand-design": [
+          -4,
+          122,
+          1177,
+          883
+        ],
+        "F5/maextro-v800": [
+          -6,
+          122,
+          1177,
+          883
+        ]
+      },
+      "brightness": 1.1,
+      "saturation": 1.04,
+      "shadowStrength": 0.67
+    },
+    {
+      "id": 6,
+      "name": "金山岭长城",
+      "kind": "实景灵感",
+      "file": "纯背景/06_金山岭长城.jpg",
+      "preview": "人车合照/06_金山岭长城.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          152,
+          149,
+          1114,
+          836
+        ],
+        "M1/maextro-s800-grand-design": [
+          143,
+          154,
+          1114,
+          836
+        ],
+        "M1/maextro-v800": [
+          141,
+          154,
+          1114,
+          836
+        ],
+        "M2/stelato-g9": [
+          152,
+          162,
+          1114,
+          836
+        ],
+        "M2/maextro-s800-grand-design": [
+          143,
+          169,
+          1114,
+          836
+        ],
+        "M2/maextro-v800": [
+          141,
+          167,
+          1114,
+          836
+        ],
+        "M3/stelato-g9": [
+          152,
+          171,
+          1114,
+          836
+        ],
+        "M3/maextro-s800-grand-design": [
+          143,
+          171,
+          1114,
+          836
+        ],
+        "M3/maextro-v800": [
+          141,
+          171,
+          1114,
+          836
+        ],
+        "M4/stelato-g9": [
+          89,
+          124,
+          1114,
+          836
+        ],
+        "M4/maextro-s800-grand-design": [
+          143,
+          142,
+          1114,
+          836
+        ],
+        "M4/maextro-v800": [
+          110,
+          134,
+          1114,
+          836
+        ],
+        "M5/stelato-g9": [
+          152,
+          156,
+          1114,
+          836
+        ],
+        "M5/maextro-s800-grand-design": [
+          143,
+          159,
+          1114,
+          836
+        ],
+        "M5/maextro-v800": [
+          141,
+          159,
+          1114,
+          836
+        ],
+        "F1/stelato-g9": [
+          152,
+          140,
+          1114,
+          836
+        ],
+        "F1/maextro-s800-grand-design": [
+          143,
+          106,
+          1114,
+          836
+        ],
+        "F1/maextro-v800": [
+          141,
+          98,
+          1114,
+          836
+        ],
+        "F2/stelato-g9": [
+          152,
+          142,
+          1114,
+          836
+        ],
+        "F2/maextro-s800-grand-design": [
+          143,
+          152,
+          1114,
+          836
+        ],
+        "F2/maextro-v800": [
+          141,
+          152,
+          1114,
+          836
+        ],
+        "F3/stelato-g9": [
+          152,
+          150,
+          1114,
+          836
+        ],
+        "F3/maextro-s800-grand-design": [
+          143,
+          155,
+          1114,
+          836
+        ],
+        "F3/maextro-v800": [
+          141,
+          155,
+          1114,
+          836
+        ],
+        "F4/stelato-g9": [
+          89,
+          124,
+          1114,
+          836
+        ],
+        "F4/maextro-s800-grand-design": [
+          111,
+          135,
+          1114,
+          836
+        ],
+        "F4/maextro-v800": [
+          78,
+          135,
+          1114,
+          836
+        ],
+        "F5/stelato-g9": [
+          152,
+          163,
+          1114,
+          836
+        ],
+        "F5/maextro-s800-grand-design": [
+          143,
+          171,
+          1114,
+          836
+        ],
+        "F5/maextro-v800": [
+          141,
+          171,
+          1114,
+          836
+        ]
+      },
+      "brightness": 1.095,
+      "saturation": 1.045,
+      "shadowStrength": 0.88
+    },
+    {
+      "id": 7,
+      "name": "吉萨金字塔",
+      "kind": "实景灵感",
+      "file": "纯背景/07_吉萨金字塔.jpg",
+      "preview": "人车合照/07_吉萨金字塔.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          275,
+          225,
+          995,
+          747
+        ],
+        "M1/maextro-s800-grand-design": [
+          191,
+          178,
+          1077,
+          808
+        ],
+        "M1/maextro-v800": [
+          189,
+          178,
+          1077,
+          808
+        ],
+        "M2/stelato-g9": [
+          240,
+          213,
+          1033,
+          775
+        ],
+        "M2/maextro-s800-grand-design": [
+          191,
+          192,
+          1077,
+          808
+        ],
+        "M2/maextro-v800": [
+          189,
+          190,
+          1077,
+          808
+        ],
+        "M3/stelato-g9": [
+          240,
+          221,
+          1033,
+          775
+        ],
+        "M3/maextro-s800-grand-design": [
+          191,
+          194,
+          1077,
+          808
+        ],
+        "M3/maextro-v800": [
+          189,
+          194,
+          1077,
+          808
+        ],
+        "M4/stelato-g9": [
+          297,
+          203,
+          995,
+          747
+        ],
+        "M4/maextro-s800-grand-design": [
+          267,
+          219,
+          995,
+          747
+        ],
+        "M4/maextro-v800": [
+          265,
+          212,
+          995,
+          747
+        ],
+        "M5/stelato-g9": [
+          275,
+          232,
+          995,
+          747
+        ],
+        "M5/maextro-s800-grand-design": [
+          191,
+          183,
+          1077,
+          808
+        ],
+        "M5/maextro-v800": [
+          189,
+          183,
+          1077,
+          808
+        ],
+        "F1/stelato-g9": [
+          275,
+          218,
+          995,
+          747
+        ],
+        "F1/maextro-s800-grand-design": [
+          191,
+          131,
+          1077,
+          808
+        ],
+        "F1/maextro-v800": [
+          265,
+          180,
+          995,
+          747
+        ],
+        "F2/stelato-g9": [
+          275,
+          219,
+          995,
+          747
+        ],
+        "F2/maextro-s800-grand-design": [
+          191,
+          176,
+          1077,
+          808
+        ],
+        "F2/maextro-v800": [
+          189,
+          176,
+          1077,
+          808
+        ],
+        "F3/stelato-g9": [
+          275,
+          226,
+          995,
+          747
+        ],
+        "F3/maextro-s800-grand-design": [
+          191,
+          178,
+          1077,
+          808
+        ],
+        "F3/maextro-v800": [
+          189,
+          178,
+          1077,
+          808
+        ],
+        "F4/stelato-g9": [
+          297,
+          203,
+          995,
+          747
+        ],
+        "F4/maextro-s800-grand-design": [
+          267,
+          213,
+          995,
+          747
+        ],
+        "F4/maextro-v800": [
+          265,
+          213,
+          995,
+          747
+        ],
+        "F5/stelato-g9": [
+          240,
+          215,
+          1033,
+          775
+        ],
+        "F5/maextro-s800-grand-design": [
+          191,
+          194,
+          1077,
+          808
+        ],
+        "F5/maextro-v800": [
+          189,
+          194,
+          1077,
+          808
+        ]
+      },
+      "brightness": 1.12,
+      "saturation": 1.04,
+      "shadowStrength": 0.93
+    },
+    {
+      "id": 8,
+      "name": "罗马斗兽场",
+      "kind": "实景灵感",
+      "file": "纯背景/08_罗马斗兽场.jpg",
+      "preview": "人车合照/08_罗马斗兽场.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          321,
+          242,
+          970,
+          728
+        ],
+        "M1/maextro-s800-grand-design": [
+          202,
+          194,
+          1052,
+          789
+        ],
+        "M1/maextro-v800": [
+          200,
+          194,
+          1052,
+          789
+        ],
+        "M2/stelato-g9": [
+          321,
+          252,
+          970,
+          728
+        ],
+        "M2/maextro-s800-grand-design": [
+          202,
+          208,
+          1052,
+          789
+        ],
+        "M2/maextro-v800": [
+          200,
+          206,
+          1052,
+          789
+        ],
+        "M3/stelato-g9": [
+          286,
+          260,
+          970,
+          728
+        ],
+        "M3/maextro-s800-grand-design": [
+          202,
+          210,
+          1052,
+          789
+        ],
+        "M3/maextro-v800": [
+          200,
+          210,
+          1052,
+          789
+        ],
+        "M4/stelato-g9": [
+          321,
+          220,
+          970,
+          728
+        ],
+        "M4/maextro-s800-grand-design": [
+          202,
+          183,
+          1052,
+          789
+        ],
+        "M4/maextro-v800": [
+          241,
+          204,
+          1008,
+          756
+        ],
+        "M5/stelato-g9": [
+          321,
+          248,
+          970,
+          728
+        ],
+        "M5/maextro-s800-grand-design": [
+          237,
+          199,
+          1052,
+          789
+        ],
+        "M5/maextro-v800": [
+          235,
+          199,
+          1052,
+          789
+        ],
+        "F1/stelato-g9": [
+          321,
+          234,
+          970,
+          728
+        ],
+        "F1/maextro-s800-grand-design": [
+          243,
+          178,
+          1008,
+          756
+        ],
+        "F1/maextro-v800": [
+          276,
+          197,
+          970,
+          728
+        ],
+        "F2/stelato-g9": [
+          321,
+          235,
+          970,
+          728
+        ],
+        "F2/maextro-s800-grand-design": [
+          202,
+          192,
+          1052,
+          789
+        ],
+        "F2/maextro-v800": [
+          200,
+          192,
+          1052,
+          789
+        ],
+        "F3/stelato-g9": [
+          321,
+          242,
+          970,
+          728
+        ],
+        "F3/maextro-s800-grand-design": [
+          202,
+          194,
+          1052,
+          789
+        ],
+        "F3/maextro-v800": [
+          200,
+          194,
+          1052,
+          789
+        ],
+        "F4/stelato-g9": [
+          321,
+          220,
+          970,
+          728
+        ],
+        "F4/maextro-s800-grand-design": [
+          202,
+          176,
+          1052,
+          789
+        ],
+        "F4/maextro-v800": [
+          200,
+          176,
+          1052,
+          789
+        ],
+        "F5/stelato-g9": [
+          321,
+          254,
+          970,
+          728
+        ],
+        "F5/maextro-s800-grand-design": [
+          202,
+          210,
+          1052,
+          789
+        ],
+        "F5/maextro-v800": [
+          200,
+          210,
+          1052,
+          789
+        ]
+      },
+      "brightness": 1.11,
+      "saturation": 1.035,
+      "shadowStrength": 0.9
+    },
+    {
+      "id": 9,
+      "name": "云海鲸游",
+      "kind": "幻想场景",
+      "file": "纯背景/09_云海鲸游.jpg",
+      "preview": "人车合照/09_云海鲸游.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          17,
+          112,
+          1164,
+          873
+        ],
+        "M1/maextro-s800-grand-design": [
+          8,
+          117,
+          1164,
+          873
+        ],
+        "M1/maextro-v800": [
+          6,
+          117,
+          1164,
+          873
+        ],
+        "M2/stelato-g9": [
+          17,
+          125,
+          1164,
+          873
+        ],
+        "M2/maextro-s800-grand-design": [
+          8,
+          133,
+          1164,
+          873
+        ],
+        "M2/maextro-v800": [
+          6,
+          131,
+          1164,
+          873
+        ],
+        "M3/stelato-g9": [
+          17,
+          135,
+          1164,
+          873
+        ],
+        "M3/maextro-s800-grand-design": [
+          8,
+          135,
+          1164,
+          873
+        ],
+        "M3/maextro-v800": [
+          6,
+          135,
+          1164,
+          873
+        ],
+        "M4/stelato-g9": [
+          17,
+          86,
+          1164,
+          873
+        ],
+        "M4/maextro-s800-grand-design": [
+          8,
+          105,
+          1164,
+          873
+        ],
+        "M4/maextro-v800": [
+          6,
+          97,
+          1164,
+          873
+        ],
+        "M5/stelato-g9": [
+          17,
+          120,
+          1164,
+          873
+        ],
+        "M5/maextro-s800-grand-design": [
+          8,
+          123,
+          1164,
+          873
+        ],
+        "M5/maextro-v800": [
+          6,
+          123,
+          1164,
+          873
+        ],
+        "F1/stelato-g9": [
+          17,
+          103,
+          1164,
+          873
+        ],
+        "F1/maextro-s800-grand-design": [
+          8,
+          67,
+          1164,
+          873
+        ],
+        "F1/maextro-v800": [
+          6,
+          59,
+          1164,
+          873
+        ],
+        "F2/stelato-g9": [
+          17,
+          105,
+          1164,
+          873
+        ],
+        "F2/maextro-s800-grand-design": [
+          8,
+          115,
+          1164,
+          873
+        ],
+        "F2/maextro-v800": [
+          6,
+          115,
+          1164,
+          873
+        ],
+        "F3/stelato-g9": [
+          17,
+          113,
+          1164,
+          873
+        ],
+        "F3/maextro-s800-grand-design": [
+          8,
+          118,
+          1164,
+          873
+        ],
+        "F3/maextro-v800": [
+          6,
+          118,
+          1164,
+          873
+        ],
+        "F4/stelato-g9": [
+          17,
+          86,
+          1164,
+          873
+        ],
+        "F4/maextro-s800-grand-design": [
+          8,
+          98,
+          1164,
+          873
+        ],
+        "F4/maextro-v800": [
+          6,
+          98,
+          1164,
+          873
+        ],
+        "F5/stelato-g9": [
+          17,
+          127,
+          1164,
+          873
+        ],
+        "F5/maextro-s800-grand-design": [
+          8,
+          135,
+          1164,
+          873
+        ],
+        "F5/maextro-v800": [
+          6,
+          135,
+          1164,
+          873
+        ]
+      },
+      "brightness": 1.1,
+      "saturation": 1.055,
+      "shadowStrength": 0.55
+    },
+    {
+      "id": 10,
+      "name": "星环荒原",
+      "kind": "幻想场景",
+      "file": "纯背景/10_星环荒原.jpg",
+      "preview": "人车合照/10_星环荒原.jpg",
+      "placement": {
+        "M1/stelato-g9": [
+          6,
+          100,
+          1177,
+          883
+        ],
+        "M1/maextro-s800-grand-design": [
+          -4,
+          104,
+          1177,
+          883
+        ],
+        "M1/maextro-v800": [
+          -6,
+          104,
+          1177,
+          883
+        ],
+        "M2/stelato-g9": [
+          6,
+          113,
+          1177,
+          883
+        ],
+        "M2/maextro-s800-grand-design": [
+          -4,
+          120,
+          1177,
+          883
+        ],
+        "M2/maextro-v800": [
+          -6,
+          118,
+          1177,
+          883
+        ],
+        "M3/stelato-g9": [
+          6,
+          122,
+          1177,
+          883
+        ],
+        "M3/maextro-s800-grand-design": [
+          -4,
+          122,
+          1177,
+          883
+        ],
+        "M3/maextro-v800": [
+          -6,
+          122,
+          1177,
+          883
+        ],
+        "M4/stelato-g9": [
+          6,
+          73,
+          1177,
+          883
+        ],
+        "M4/maextro-s800-grand-design": [
+          -4,
+          92,
+          1177,
+          883
+        ],
+        "M4/maextro-v800": [
+          -6,
+          84,
+          1177,
+          883
+        ],
+        "M5/stelato-g9": [
+          6,
+          107,
+          1177,
+          883
+        ],
+        "M5/maextro-s800-grand-design": [
+          -4,
+          110,
+          1177,
+          883
+        ],
+        "M5/maextro-v800": [
+          -6,
+          110,
+          1177,
+          883
+        ],
+        "F1/stelato-g9": [
+          6,
+          90,
+          1177,
+          883
+        ],
+        "F1/maextro-s800-grand-design": [
+          -4,
+          54,
+          1177,
+          883
+        ],
+        "F1/maextro-v800": [
+          -6,
+          46,
+          1177,
+          883
+        ],
+        "F2/stelato-g9": [
+          6,
+          92,
+          1177,
+          883
+        ],
+        "F2/maextro-s800-grand-design": [
+          -4,
+          102,
+          1177,
+          883
+        ],
+        "F2/maextro-v800": [
+          -6,
+          102,
+          1177,
+          883
+        ],
+        "F3/stelato-g9": [
+          6,
+          101,
+          1177,
+          883
+        ],
+        "F3/maextro-s800-grand-design": [
+          -4,
+          105,
+          1177,
+          883
+        ],
+        "F3/maextro-v800": [
+          -6,
+          105,
+          1177,
+          883
+        ],
+        "F4/stelato-g9": [
+          6,
+          73,
+          1177,
+          883
+        ],
+        "F4/maextro-s800-grand-design": [
+          -4,
+          85,
+          1177,
+          883
+        ],
+        "F4/maextro-v800": [
+          -6,
+          85,
+          1177,
+          883
+        ],
+        "F5/stelato-g9": [
+          6,
+          115,
+          1177,
+          883
+        ],
+        "F5/maextro-s800-grand-design": [
+          -4,
+          122,
+          1177,
+          883
+        ],
+        "F5/maextro-v800": [
+          -6,
+          122,
+          1177,
+          883
+        ]
+      },
+      "brightness": 1.09,
+      "saturation": 1.055,
+      "shadowStrength": 0.7
+    }
+  ],
+  "looks": [
+    {
+      "id": "M1",
+      "name": "商务西装",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/M1_stelato-g9.webp",
+          "shadow": "落影/M1_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/M1_maextro-s800-grand-design.webp",
+          "shadow": "落影/M1_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/M1_maextro-v800.webp",
+          "shadow": "落影/M1_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "M2",
+      "name": "晚宴礼服",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/M2_stelato-g9.webp",
+          "shadow": "落影/M2_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/M2_maextro-s800-grand-design.webp",
+          "shadow": "落影/M2_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/M2_maextro-v800.webp",
+          "shadow": "落影/M2_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "M3",
+      "name": "街头棒球服",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/M3_stelato-g9.webp",
+          "shadow": "落影/M3_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/M3_maextro-s800-grand-design.webp",
+          "shadow": "落影/M3_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/M3_maextro-v800.webp",
+          "shadow": "落影/M3_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "M4",
+      "name": "靛蓝工装",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/M4_stelato-g9.webp",
+          "shadow": "落影/M4_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/M4_maextro-s800-grand-design.webp",
+          "shadow": "落影/M4_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/M4_maextro-v800.webp",
+          "shadow": "落影/M4_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "M5",
+      "name": "夏日度假风",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/M5_stelato-g9.webp",
+          "shadow": "落影/M5_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/M5_maextro-s800-grand-design.webp",
+          "shadow": "落影/M5_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/M5_maextro-v800.webp",
+          "shadow": "落影/M5_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "F1",
+      "name": "通勤裤装西装",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/F1_stelato-g9.webp",
+          "shadow": "落影/F1_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/F1_maextro-s800-grand-design.webp",
+          "shadow": "落影/F1_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/F1_maextro-v800.webp",
+          "shadow": "落影/F1_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "F2",
+      "name": "晚宴礼裙",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/F2_stelato-g9.webp",
+          "shadow": "落影/F2_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/F2_maextro-s800-grand-design.webp",
+          "shadow": "落影/F2_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/F2_maextro-v800.webp",
+          "shadow": "落影/F2_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "F3",
+      "name": "复古网球装",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/F3_stelato-g9.webp",
+          "shadow": "落影/F3_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/F3_maextro-s800-grand-design.webp",
+          "shadow": "落影/F3_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/F3_maextro-v800.webp",
+          "shadow": "落影/F3_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "F4",
+      "name": "城市风衣",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/F4_stelato-g9.webp",
+          "shadow": "落影/F4_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/F4_maextro-s800-grand-design.webp",
+          "shadow": "落影/F4_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/F4_maextro-v800.webp",
+          "shadow": "落影/F4_maextro-v800.webp"
+        }
+      }
+    },
+    {
+      "id": "F5",
+      "name": "轻机车穿搭",
+      "cars": {
+        "stelato-g9": {
+          "name": "享界 G9",
+          "file": "试装图层/F5_stelato-g9.webp",
+          "shadow": "落影/F5_stelato-g9.webp"
+        },
+        "maextro-s800-grand-design": {
+          "name": "尊界 S800 典藏大观",
+          "file": "试装图层/F5_maextro-s800-grand-design.webp",
+          "shadow": "落影/F5_maextro-s800-grand-design.webp"
+        },
+        "maextro-v800": {
+          "name": "尊界 V800",
+          "file": "试装图层/F5_maextro-v800.webp",
+          "shadow": "落影/F5_maextro-v800.webp"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "model": "尊界 V800",
+  "color": "瑞雪银红",
+  "revision": 2,
+  "vehicle_reference_images": [
+    {
+      "order": 1,
+      "file": "车型及颜色参考/尊界 V800/瑞雪银红/164F9F8FF3DB6A90D344B3511A48CBFD.jpg",
+      "source": "https://res2.vmallres.com/pimages/FssCdnProxy/ms_car_selection/car/materialManagement/164F9F8FF3DB6A90D344B3511A48CBFD.jpg"
+    },
+    {
+      "order": 2,
+      "file": "车型及颜色参考/尊界 V800/瑞雪银红/BDE0D5C26938AED5F920A3A79FE88E7A.jpg",
+      "source": "https://res2.vmallres.com/pimages/FssCdnProxy/ms_car_selection/car/materialManagement/BDE0D5C26938AED5F920A3A79FE88E7A.jpg"
+    },
+    {
+      "order": 3,
+      "file": "车型及颜色参考/尊界 V800/瑞雪银红/F8E19EA86F82C502BAA83544E1364CD3.jpg",
+      "source": "https://res2.vmallres.com/pimages/FssCdnProxy/ms_car_selection/car/materialManagement/F8E19EA86F82C502BAA83544E1364CD3.jpg"
+    },
+    {
+      "order": 4,
+      "file": "车型及颜色参考/尊界 V800/瑞雪银红/AB8C94AD56BE1AA5B36965091BF9297E.jpg",
+      "source": "https://res2.vmallres.com/pimages/FssCdnProxy/ms_car_selection/car/materialManagement/AB8C94AD56BE1AA5B36965091BF9297E.jpg"
+    },
+    {
+      "order": 5,
+      "file": "车型及颜色参考/尊界 V800/瑞雪银红/03AAE0F44A61F841030FFDF6156AFDCA.jpg",
+      "source": "https://res2.vmallres.com/pimages/FssCdnProxy/ms_car_selection/car/materialManagement/03AAE0F44A61F841030FFDF6156AFDCA.jpg"
+    },
+    {
+      "order": 6,
+      "file": "车型及颜色参考/尊界 V800/瑞雪银红/79E16ECCD559594D99DC20A10EB02FFC.jpg",
+      "source": "https://res2.vmallres.com/pimages/FssCdnProxy/ms_car_selection/car/materialManagement/79E16ECCD559594D99DC20A10EB02FFC.jpg"
+    }
+  ],
+  "main_view_order": 2,
+  "art_direction": "使用 V800 前侧官方投影，核对同车侧面、前视及其他视角。细化树脂材质，柔化倒角，左上方暖光。保留车窗、滑门、风挡和车头原有比例。",
+  "geometry": "同一 V800 瑞雪银红母版衍生六种车色。",
+  "master_sha256": "e6591b74bf960148814d06c53e74e5e1d674e82448e00260ac2b8aa056428cde"
+}

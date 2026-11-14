@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>和心动车型合个影</title><link href="style.css" rel="stylesheet"></head>
+<body><main><section class="picture"><div id="poster" aria-label="当前人物与所选车型的方形合照"><img id="scene" alt=""><div id="figure"><img id="head" alt=""><img src="assets/body.png" alt=""></div></div></section>
+<section class="panel"><h1>和心动车型<br>合个影</h1><fieldset><legend>车型</legend><div id="models" class="choices"></div></fieldset>
+<fieldset><legend>车色 <span id="colorName"></span></legend><div id="colors" class="swatches"></div></fieldset>
+<fieldset><legend>人物</legend><div id="people" class="choices"></div><label class="photo">选择人物照片<input id="upload" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<p id="status" role="status"></p><button id="generate" hidden>用这张照片生成头部</button></fieldset>
+<button id="save" class="save">保存合照 PNG</button></section></main><script src="catalog.js"></script><script src="preview.js"></script></body></html>

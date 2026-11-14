@@ -1,0 +1,28 @@
+# Local operating system and editor files
+.DS_Store
+._*
+.vscode/
+.idea/
+
+# Local credentials and Python environments
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+node_modules/
+
+# Original personal photos and conversation exports
+/人像/
+/对话记录_*.md
+/对话消息_*.json
+/迁移核验_*.json
+
+# Browser sessions, downloaded site code and debug output
+/.playwright-cli/
+/output/
+*.log
