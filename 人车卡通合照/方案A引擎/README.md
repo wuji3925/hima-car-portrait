@@ -35,6 +35,10 @@ E=人车卡通合照/方案A引擎/run_pipeline.py
 
 # 5. 换成 AI 生成的透明头部（线上个性化入口）
 ./.venv/bin/python $E --head /path/to/ai_head.png --look F2 --background 桂林漓江
+
+# 6. 启动移动端 App（无需密钥即可完整体验）
+./.venv/bin/python 人车卡通合照/方案A引擎/app/server.py --port 8790
+# 打开 http://127.0.0.1:8790/
 ```
 
 常用参数：
@@ -63,6 +67,9 @@ E=人车卡通合照/方案A引擎/run_pipeline.py
 | `qa.py` | 运行时车区域逐像素一致性闸门 |
 | `labeling.py` | 显式 AI 角标 + PNG 隐式元数据 |
 | `run_pipeline.py` | CLI：合成 → QA → 标识 → 成片与报告 |
+| `head_pipeline.py` | 上传照片 → 人脸定位 → GrabCut 抠图 → NPR/AI 卡通化 → 人脸锚点对齐 → 可拼接透明头部 |
+| `app/` | 可运行的移动端单页 App 与异步任务服务，见 [app/README.md](./app/README.md) |
+| `传统卡通化与AI生图_研究与约束方案.md` | 三代卡通化技术对比、AI 五层约束方案与上线形态 |
 | `output/` | 成片、QA JSON、自检报告、覆盖度报告（gitignore） |
 
 ## 三道闸门

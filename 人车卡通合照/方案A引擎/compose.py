@@ -97,7 +97,10 @@ def _build_person(manifest: dict, look_id: str, head_override: Path | None):
     W, H = mother.size
 
     if head_override:
-        head = _normalize_head(head_override, (head_w, head_h))
+        head = Image.open(head_override).convert("RGBA")
+        # head_pipeline 已按模板人脸锚点对齐并输出到目标尺寸，不要二次归一破坏对齐。
+        if head.size != (head_w, head_h):
+            head = _normalize_head(head, (head_w, head_h))
     else:
         head = Image.open(mf.resolve(look["示例头部"])).convert("RGBA")
         if head.size != (head_w, head_h):
@@ -138,8 +141,10 @@ def _paste_separate_person(
     hr, br = fit["示例头部矩形"], fit["身体矩形"]
     head = Image.open(mf.resolve(look["示例头部"])).convert("RGBA")
     if head_override:
-        head = _normalize_head(head_override, head.size)
-    head = head.resize((hr[2], hr[3]), Image.Resampling.LANCZOS)
+        head = Image.open(head_override).convert("RGBA")
+    # separate schema 的 hr 是画布上的最终头部矩形，等比缩放不改变已对齐的相对锚点。
+    if head.size != (hr[2], hr[3]):
+        head = head.resize((hr[2], hr[3]), Image.Resampling.LANCZOS)
     head_alpha = _paste_alpha(canvas, head, (hr[0], hr[1]))
 
     body = Image.open(mf.resolve(look["身体"])).convert("RGBA")

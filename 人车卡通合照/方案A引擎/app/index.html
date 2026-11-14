@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f9">
+<title>专属爱车 · 人车合照</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot"></span>专属爱车</div>
+  <div class="top-sub">和心动车型，先合个影</div>
+</header>
+
+<main>
+  <!-- ① 入口与授权 -->
+  <section class="view" data-view="intro">
+    <div class="hero">
+      <div class="hero-tag">方案 A · 车层零重绘</div>
+      <h1>生成一张<br>属于你的人车合照</h1>
+      <p>选一辆心动车型，上传一张照片，得到保留你个人特征的卡通人车海报。车辆来自已验收的官方母版，成图不会改动车型。</p>
+    </div>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="consent"><span>我已阅读并同意：上传照片仅用于本次创作，任务完成后自动清除；不用于模型训练，不对外提供。</span></label>
+      <p class="fine">本作品为 AI 辅助创意海报，非实车实拍，不代表真实车辆配置或用车体验。成图会带「AI 生成」标识。</p>
+      <button class="primary" id="pickPhoto" disabled>上传我的照片</button>
+      <button class="ghost" id="useSample" disabled>先用示例人物体验</button>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+    </div>
+    <div class="steps">
+      <div><b>01</b><span>上传照片</span></div>
+      <div><b>02</b><span>卡通化与裁切拼接</span></div>
+      <div><b>03</b><span>车型校验后出图</span></div>
+    </div>
+  </section>
+
+  <!-- ② 创作配置 -->
+  <section class="view" data-view="configure" hidden>
+    <div class="card">
+      <div class="card-title">我的照片 <span class="hint" id="photoModeHint"></span></div>
+      <div class="photo-wrap"><img id="photoPreview" alt="照片预览"><div id="faceBox" class="face-box"></div></div>
+      <div id="cropControls" class="crop" hidden>
+        <label>取景大小 <input type="range" id="cropScale" min="70" max="150" value="100"></label>
+        <label>左右 <input type="range" id="cropX" min="-15" max="15" value="0"></label>
+        <label>上下 <input type="range" id="cropY" min="-15" max="15" value="0"></label>
+      </div>
+      <button class="link" id="changePhoto">换一张照片</button>
+    </div>
+    <div class="card">
+      <div class="card-title">卡通化方式</div>
+      <div class="seg" id="modeSeg">
+        <button data-mode="npr" class="on">本地卡通化</button>
+        <button data-mode="ai">AI 生图</button>
+      </div>
+      <p class="fine" id="modeHint">本地方式用保边平滑＋色阶量化＋描线，几何严格对应原图，不改动五官；无需联网、结果可复现。</p>
+    </div>
+    <div class="card">
+      <div class="card-title">选择搭配</div>
+      <label>心动车型<select id="model"></select></label>
+      <label>车色<select id="color"></select></label>
+      <label>穿搭与站位<select id="look"></select></label>
+      <label>旅行场景<select id="background"></select></label>
+      <p class="fine" id="gateHint"></p>
+    </div>
+    <button class="primary" id="generate">生成我的合照</button>
+    <button class="ghost" id="backIntro">返回</button>
+  </section>
+
+  <!-- ③ 真实任务状态 -->
+  <section class="view" data-view="processing" hidden>
+    <div class="wait">
+      <div class="spinner"></div>
+      <h2 id="stageText">已接收，等待处理</h2>
+      <p class="fine" id="stageSub">正在准备你的作品，可以稍等片刻。</p>
+      <div class="stage-list" id="stageList"></div>
+    </div>
+  </section>
+
+  <!-- ④ 结果与传播 -->
+  <section class="view" data-view="result" hidden>
+    <div class="card result-card">
+      <img id="poster" alt="生成的人车合照">
+      <div class="qa" id="qaBox"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">换一套搭配 <span class="hint">复用同一张头部，不重复生成</span></div>
+      <label>车型<select id="rModel"></select></label>
+      <label>车色<select id="rColor"></select></label>
+      <label>场景<select id="rBackground"></select></label>
+      <button class="primary" id="recompose">用同一张头部重新合成</button>
+    </div>
+    <div class="card">
+      <div class="card-title">这次是怎么做出来的</div>
+      <div id="diagnostics" class="diag"></div>
+    </div>
+    <button class="primary" id="save">保存作品</button>
+    <button class="ghost" id="restart">重新创作</button>
+    <p class="fine center">分享时请保留画面上的「AI 生成」标识；文案请勿写成真实用车体验。</p>
+  </section>
+</main>
+
+<footer>方案 A 引擎 · 车辆来自已验收母版，成图经逐像素一致性校验</footer>
+<script src="/app.js"></script>
+</body>
+</html>
