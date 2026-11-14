@@ -1,0 +1,147 @@
+"""配置驱动的 HTTP/JSON 生图 Provider。
+
+不同 API 的报文结构差异（百炼 messages.content / 火山 prompt+image[] / OpenAI 兼容）
+全部由 config.json 描述，本文件不硬编码任何供应商名。
+新增一个生图 API 通常只需要加一段配置。
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from string import Template
+from urllib.parse import urlsplit
+
+from PIL import Image
+
+from ..contracts import (GenerationRequest, RawGeneration, TransportError,
+                         ProviderUnavailable)
+from .base import HeadGenerator
+
+
+def _dig(obj, path: str):
+    for part in path.split("."):
+        if part.isdigit():
+            obj = obj[int(part)]
+        else:
+            obj = obj[part]
+    return obj
+
+
+class HttpJsonProvider(HeadGenerator):
+
+    def available(self) -> bool:
+        if not os.getenv(self.cfg.get("auth_env", ""), ""):
+            return False
+        for env_name in self.cfg.get("endpoint_vars", {}).values():
+            if not os.getenv(env_name, ""):
+                return False
+        return True
+
+    def _endpoint(self) -> str:
+        values = {k: os.getenv(v, "") for k, v in self.cfg.get("endpoint_vars", {}).items()}
+        tpl = Template(self.cfg["endpoint"])
+        missing = [k for k in tpl.get_identifiers() if k not in values]
+        if missing:
+            raise ProviderUnavailable(f"{self.name}: endpoint 缺少变量 {missing}")
+        return tpl.substitute(**values)
+
+    def _content_values(self, req: GenerationRequest) -> dict:
+        urls = [r.data_url for r in req.references]
+        mode = self.cfg.get("content_mode", "messages")
+        params = dict(self.cfg.get("parameters", {}))
+        params.update(req.parameters or {})
+        values = {
+            "model": self.cfg.get("model", ""),
+            "prompt_json": json.dumps(req.prompt, ensure_ascii=False),
+            "parameters": json.dumps(params, ensure_ascii=False),
+            "images": json.dumps(urls, ensure_ascii=False),
+        }
+        if mode == "messages":
+            content = [{"image": u} for u in urls] + [{"text": req.prompt}]
+            values["content"] = json.dumps(content, ensure_ascii=False)
+        elif mode == "image_list":
+            values["content"] = json.dumps([{"image": u} for u in urls], ensure_ascii=False)
+        elif mode == "parts":
+            parts = [{"inline_data": {"mime_type": "image/png", "data": u.split(",", 1)[-1]}}
+                     for u in urls] + [{"text": req.prompt}]
+            values["content"] = json.dumps(parts, ensure_ascii=False)
+        else:
+            raise ProviderUnavailable(f"{self.name}: 未知 content_mode {mode}")
+        return values
+
+    def _payload(self, req: GenerationRequest) -> dict:
+        tpl = Template(self.cfg["payload_template"])
+        values = self._content_values(req)
+        missing = [k for k in tpl.get_identifiers() if k not in values]
+        if missing:
+            raise ProviderUnavailable(f"{self.name}: payload 占位符未提供 {missing}")
+        rendered = tpl.substitute(**values)
+        try:
+            return json.loads(rendered)
+        except json.JSONDecodeError as exc:
+            raise ProviderUnavailable(f"{self.name}: payload 模板渲染后不是合法 JSON：{exc}") from exc
+
+    def _image_from_response(self, data: dict) -> Image.Image:
+        rule = self.cfg["response"]
+        try:
+            node = _dig(data, rule["path"])
+        except (KeyError, IndexError, TypeError) as exc:
+            raise TransportError(f"{self.name}: 响应缺少 {rule['path']}") from exc
+        kind = rule.get("kind", "url")
+        if kind == "content_image":
+            if not isinstance(node, list):
+                raise TransportError(f"{self.name}: content 不是数组")
+            url = next((p["image"] for p in node if isinstance(p, dict) and "image" in p), None)
+            if not url:
+                raise TransportError(f"{self.name}: content 中没有图片")
+        elif kind == "url":
+            url = node if isinstance(node, str) else None
+        elif kind == "b64":
+            raw = node.split(",", 1)[-1] if isinstance(node, str) and "," in node else node
+            try:
+                return Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGBA")
+            except Exception as exc:
+                raise TransportError(f"{self.name}: base64 图片解码失败") from exc
+        else:
+            raise ProviderUnavailable(f"{self.name}: 未知 response.kind {kind}")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise TransportError(f"{self.name}: 响应图片地址不可用")
+        with urllib.request.urlopen(url, timeout=60) as res:
+            payload = res.read(25_000_000)
+        try:
+            return Image.open(io.BytesIO(payload)).convert("RGBA")
+        except Exception as exc:
+            raise TransportError(f"{self.name}: 结果图片无法解码") from exc
+
+    def generate(self, req: GenerationRequest) -> RawGeneration:
+        if not self.available():
+            raise ProviderUnavailable(f"{self.name}: 缺少凭证")
+        endpoint = self._endpoint()
+        payload = self._payload(req)
+        token = os.getenv(self.cfg["auth_env"], "")
+        request = urllib.request.Request(
+            endpoint, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        )
+        started = time.time()
+        try:
+            with urllib.request.urlopen(request, timeout=self.cfg.get("timeout_seconds", 220)) as res:
+                data = json.load(res)
+        except urllib.error.HTTPError as exc:
+            raise TransportError(f"{self.name}: 接口返回 {exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise TransportError(f"{self.name}: 请求失败 {type(exc).__name__}") from exc
+        image = self._image_from_response(data)
+        latency = int((time.time() - started) * 1000)
+        parts = urlsplit(endpoint)
+        return RawGeneration(
+            image=image, provider=self.name, model=self.cfg.get("model", ""),
+            latency_ms=latency, response_ref=f"{parts.netloc}{parts.path}",
+            parameters={"content_mode": self.cfg.get("content_mode"),
+                        "attempt": req.attempt},
+        )

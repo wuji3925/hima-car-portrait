@@ -1,0 +1,795 @@
+{
+  "schema_version": "1.0",
+  "generated_from": [
+    "车模穿搭与站位_V4/动作与定位.json",
+    "方案A引擎/真值包.json"
+  ],
+  "shared": {
+    "style": "精致 3D 卡通公仔风格，赛璐珞平涂、圆润脸颊、成束头发与玩偶质感，左上暖阳",
+    "template_pose": "头与视线向画面左侧约 35 度，与图二示例头部的朝向、脸型比例和颈部出口完全一致",
+    "identity_rules": "严格保持图一本人的脸型、眉眼间距与形状、鼻形、嘴形、发际线与发型轮廓、原有眼镜；不改变年龄感、性别特征，不增删五官，不美化成通用卡通脸",
+    "forbidden_rules": "不要肩膀、衣服、底座、第二张脸、文字、水印、边框或任何背景；输出完整头部与一小段窄脖子，四周留白，必须是真实透明通道的 PNG",
+    "prompt_template": "图一提供本人特征，图二只提供该套穿搭的卡通画风、头部朝向与颈部接口。【不可变】{identity}；{extras}。【允许变化】把皮肤与头发转为{style}；{template_pose}；本套穿搭的头部关系：{pose}；表情：{expression}。【禁止】{forbidden}。"
+  },
+  "defaults": {
+    "validator": {
+      "alpha_coverage_min": 0.03,
+      "alpha_coverage_max": 0.92,
+      "aspect_min": 0.4,
+      "aspect_max": 2.4,
+      "semitrans_max": 0.45
+    },
+    "output": {
+      "size": "1024x1024",
+      "transparent": true,
+      "format": "png"
+    }
+  },
+  "looks": {
+    "M1": {
+      "name": "商务西装",
+      "gender": "男",
+      "garment": "藏蓝双排扣西装、灰蓝领带、黑色德比鞋。",
+      "head_direction": "随展开的手掌看向车头。",
+      "expression": "从容，嘴角轻扬。",
+      "stance": "从前后门之间展臂，引向前侧翼子板，车头和前轮完整露出。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/M1_商务西装.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          817,
+          383
+        ],
+        "head_frame": [
+          18,
+          0,
+          835,
+          383
+        ],
+        "body_frame": [
+          0,
+          342,
+          836,
+          1516
+        ],
+        "collar_line": [
+          [
+            0,
+            353
+          ],
+          [
+            495,
+            353
+          ],
+          [
+            517,
+            341
+          ],
+          [
+            549,
+            364
+          ],
+          [
+            599,
+            382
+          ],
+          [
+            619,
+            364
+          ],
+          [
+            628,
+            356
+          ],
+          [
+            836,
+            356
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "M2": {
+      "name": "晚宴礼服",
+      "gender": "男",
+      "garment": "象牙白披肩领晚礼服、黑领结和漆皮鞋。",
+      "head_direction": "下颌放平，脸和肩膀略朝车头，目光落在镜头一侧。",
+      "expression": "克制的微笑。",
+      "stance": "后门外侧停步留影，让白色礼服从深色车窗前显出轮廓。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/M2_晚宴礼服.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          417,
+          347
+        ],
+        "head_frame": [
+          41,
+          0,
+          458,
+          347
+        ],
+        "body_frame": [
+          0,
+          325,
+          459,
+          1509
+        ],
+        "collar_line": [
+          [
+            0,
+            324
+          ],
+          [
+            182,
+            324
+          ],
+          [
+            204,
+            330
+          ],
+          [
+            223,
+            343
+          ],
+          [
+            245,
+            346
+          ],
+          [
+            274,
+            340
+          ],
+          [
+            286,
+            327
+          ],
+          [
+            459,
+            327
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "M3": {
+      "name": "街头棒球服",
+      "gender": "男",
+      "garment": "奶油白棒球夹克，靛蓝阔腿裤，酒红球鞋",
+      "head_direction": "侧脸看向画面左方的车头。",
+      "expression": "眼神放松，嘴角轻扬。",
+      "stance": "轻靠后门中段，肩膀放松，一脚承重。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/M3_街头棒球服.png",
+      "fit": {
+        "schema": "separate",
+        "target_head_size": [
+          288,
+          283
+        ],
+        "head_frame": null,
+        "body_frame": null,
+        "collar_line": null,
+        "template_head_rect": [
+          803,
+          181,
+          188,
+          185
+        ],
+        "template_body_rect": [
+          812,
+          350,
+          241,
+          430
+        ],
+        "note": "separate schema 的示例头部矩形按车型变化，合成时取该车型适配项"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "M4": {
+      "name": "靛蓝工装",
+      "gender": "男",
+      "garment": "靛蓝工装夹克、棕领、烟草色斜纹长裤和帆布鞋。",
+      "head_direction": "身体向车头转约三分之一圈，露出双眼和前襟。",
+      "expression": "眼神看向车头方向，嘴角轻扬。",
+      "stance": "站在车头近侧，掌心朝上，手势沿机盖指向前风挡。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/M4_靛蓝工装.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          782,
+          359
+        ],
+        "head_frame": [
+          81,
+          0,
+          863,
+          359
+        ],
+        "body_frame": [
+          0,
+          300,
+          870,
+          1588
+        ],
+        "collar_line": [
+          [
+            0,
+            299
+          ],
+          [
+            212,
+            299
+          ],
+          [
+            222,
+            309
+          ],
+          [
+            223,
+            325
+          ],
+          [
+            251,
+            346
+          ],
+          [
+            270,
+            355
+          ],
+          [
+            295,
+            358
+          ],
+          [
+            310,
+            355
+          ],
+          [
+            317,
+            348
+          ],
+          [
+            313,
+            325
+          ],
+          [
+            310,
+            307
+          ],
+          [
+            321,
+            306
+          ],
+          [
+            870,
+            306
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "M5": {
+      "name": "夏日度假风",
+      "gender": "男",
+      "garment": "雾蓝和米白宽条纹开领短袖、蓝灰抽绳短裤、米白帆布鞋，脸上戴茶色玳瑁框墨镜。",
+      "head_direction": "下巴微抬，沿车侧望向车头。",
+      "expression": "茶色镜片下朝车头望去，嘴角微微扬起。",
+      "stance": "侧髋靠近前门，肩膀放松，露出前轮和车头。",
+      "identity_extras": [
+        "茶色镜片墨镜"
+      ],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/M5_夏日度假风.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          561,
+          603
+        ],
+        "head_frame": [
+          57,
+          0,
+          618,
+          603
+        ],
+        "body_frame": [
+          0,
+          439,
+          627,
+          2132
+        ],
+        "collar_line": [
+          [
+            0,
+            438
+          ],
+          [
+            259,
+            438
+          ],
+          [
+            272,
+            447
+          ],
+          [
+            301,
+            479
+          ],
+          [
+            332,
+            524
+          ],
+          [
+            366,
+            568
+          ],
+          [
+            382,
+            602
+          ],
+          [
+            394,
+            565
+          ],
+          [
+            407,
+            522
+          ],
+          [
+            405,
+            502
+          ],
+          [
+            396,
+            480
+          ],
+          [
+            395,
+            461
+          ],
+          [
+            627,
+            450
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "F1": {
+      "name": "通勤裤装西装",
+      "gender": "女",
+      "garment": "雾蓝阔腿裤装西装、奶油白衬衣、酒红皮鞋和文件夹。",
+      "head_direction": "脸随手转向车门。",
+      "expression": "平静专注。",
+      "stance": "前门把手的车头一侧，以伸手到门把手的瞬间入画。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/F1_通勤裤装西装.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          739,
+          450
+        ],
+        "head_frame": [
+          38,
+          0,
+          777,
+          450
+        ],
+        "body_frame": [
+          0,
+          360,
+          815,
+          1527
+        ],
+        "collar_line": [
+          [
+            0,
+            366
+          ],
+          [
+            200,
+            366
+          ],
+          [
+            220,
+            359
+          ],
+          [
+            245,
+            382
+          ],
+          [
+            280,
+            411
+          ],
+          [
+            309,
+            449
+          ],
+          [
+            315,
+            411
+          ],
+          [
+            309,
+            385
+          ],
+          [
+            815,
+            385
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "F2": {
+      "name": "晚宴礼裙",
+      "gender": "女",
+      "garment": "石榴红斜裁缎面礼裙、香槟色手包和尖头鞋。",
+      "head_direction": "肩线沿车侧展开，脸轻转向镜头。",
+      "expression": "轻盈含笑。",
+      "stance": "沿后门走出半步，裙摆落在后轮前方。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/F2_晚宴礼裙.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          433,
+          414
+        ],
+        "head_frame": [
+          115,
+          0,
+          548,
+          414
+        ],
+        "body_frame": [
+          0,
+          386,
+          578,
+          1514
+        ],
+        "collar_line": [
+          [
+            0,
+            394
+          ],
+          [
+            278,
+            394
+          ],
+          [
+            297,
+            385
+          ],
+          [
+            316,
+            394
+          ],
+          [
+            347,
+            404
+          ],
+          [
+            379,
+            413
+          ],
+          [
+            386,
+            404
+          ],
+          [
+            578,
+            404
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "F3": {
+      "name": "复古网球装",
+      "gender": "女",
+      "garment": "奶白滚绿边 Polo、深绿百褶裙、短球袜和复古球鞋。",
+      "head_direction": "肩线和下颌朝向车尾，眼神顺车侧向右。",
+      "expression": "轻快，自信。",
+      "stance": "站在后门旁，两轮之间。球拍斜收在腿前，车头和前轮完整露出。",
+      "identity_extras": [
+        "复古网球装的发带/帽饰（若原图可见）"
+      ],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/F3_复古网球装.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          518,
+          421
+        ],
+        "head_frame": [
+          48,
+          0,
+          566,
+          421
+        ],
+        "body_frame": [
+          0,
+          357,
+          566,
+          1516
+        ],
+        "collar_line": [
+          [
+            0,
+            364
+          ],
+          [
+            265,
+            364
+          ],
+          [
+            278,
+            356
+          ],
+          [
+            313,
+            373
+          ],
+          [
+            345,
+            388
+          ],
+          [
+            376,
+            420
+          ],
+          [
+            379,
+            394
+          ],
+          [
+            370,
+            370
+          ],
+          [
+            566,
+            370
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "F4": {
+      "name": "城市风衣",
+      "gender": "女",
+      "garment": "沙色风衣、深色内搭与长裤、棕色短靴和皮手套。",
+      "head_direction": "身体朝左迈步，肩颈轻轻转向右侧车身。",
+      "expression": "安静微笑。",
+      "stance": "从车头外侧向外跨步，回看车身，风衣后摆指向前灯。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/F4_城市风衣.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          805,
+          405
+        ],
+        "head_frame": [
+          13,
+          0,
+          818,
+          405
+        ],
+        "body_frame": [
+          0,
+          382,
+          858,
+          1512
+        ],
+        "collar_line": [
+          [
+            0,
+            404
+          ],
+          [
+            303,
+            404
+          ],
+          [
+            328,
+            393
+          ],
+          [
+            363,
+            393
+          ],
+          [
+            401,
+            390
+          ],
+          [
+            420,
+            381
+          ],
+          [
+            438,
+            384
+          ],
+          [
+            858,
+            384
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    },
+    "F5": {
+      "name": "轻机车穿搭",
+      "gender": "女",
+      "garment": "黑色短皮夹克、砖红内搭、烟灰牛仔裤和黑短靴。",
+      "head_direction": "侧身，眼睛回看镜头。",
+      "expression": "微微挑眉，带一点笑意。",
+      "stance": "侧身靠近后门与后翼子板交界，黑色短夹克压住车尾亮面。",
+      "identity_extras": [],
+      "style_reference": "车模穿搭与站位_V4/试装用头部/F5_轻机车穿搭.png",
+      "fit": {
+        "schema": "combined",
+        "target_head_size": [
+          416,
+          383
+        ],
+        "head_frame": [
+          12,
+          0,
+          428,
+          383
+        ],
+        "body_frame": [
+          0,
+          364,
+          427,
+          1514
+        ],
+        "collar_line": [
+          [
+            0,
+            378
+          ],
+          [
+            239,
+            378
+          ],
+          [
+            252,
+            382
+          ],
+          [
+            286,
+            382
+          ],
+          [
+            318,
+            369
+          ],
+          [
+            327,
+            363
+          ],
+          [
+            428,
+            363
+          ]
+        ],
+        "template_head_rect": null,
+        "template_body_rect": null,
+        "note": "combined schema 使用人物母图坐标系与领口接合线"
+      },
+      "validator": {
+        "alpha_coverage_min": 0.03,
+        "alpha_coverage_max": 0.92,
+        "aspect_min": 0.4,
+        "aspect_max": 2.4,
+        "semitrans_max": 0.45
+      },
+      "reviewed": false,
+      "review_note": "朝向与表情由 V4 索引自动带入；identity_extras 与验收阈值需美术确认"
+    }
+  }
+}

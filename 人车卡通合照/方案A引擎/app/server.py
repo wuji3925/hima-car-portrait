@@ -92,8 +92,18 @@ def config_payload() -> dict:
             "ready": bool(fitted and any(c["accepted"] for c in colors)),
         })
     ready.sort(key=lambda m: not m["ready"])
+    from generation import registry, specs
+    generation = {
+        "chain": registry.chain(),
+        "fallback": registry.fallback_name(),
+        "spec_version": specs.spec_version(),
+        "providers": registry.list_providers(),
+        "spec_problems": specs.validate_specs(),
+        "looks_with_spec": len(specs.load_specs()["looks"]),
+    }
     return {
         "canvas": MANIFEST["canvas"],
+        "generation": generation,
         "models": ready,
         "looks": [{"id": k, "name": f"{v['性别']} · {v['名称']}", "mode": v["分层模式"]}
                   for k, v in MANIFEST["looks"].items()],
@@ -163,6 +173,7 @@ def run_task(task_id: str) -> None:
                 mode=params.get("cartoon_mode", "npr"),
                 manual_box=params.get("box"),
                 reference_head=reference_head(look_id),
+                look_id=look_id,
             )
             head_path = HEADS / f"{task_id}.png"
             result.image.save(head_path, "PNG")
@@ -186,6 +197,10 @@ def run_task(task_id: str) -> None:
         meta = labeling.build_metadata(composed.combo)
         meta["AIGC_QA_Verdict"] = report["verdict"]
         meta["AIGC_HeadMode"] = diagnostics.get("used_mode", diagnostics.get("mode", "sample"))
+        meta["AIGC_Provider"] = diagnostics.get("provider", "local-npr")
+        meta["AIGC_PromptHash"] = diagnostics.get("prompt_hash", "")
+        meta["AIGC_SpecVersion"] = diagnostics.get("spec_version", "")
+        meta["AIGC_SpecReviewed"] = str(diagnostics.get("spec_reviewed", False))
         meta["AIGC_VehicleSHA256"] = composed.combo["vehicle_sha256"]
         poster = POSTERS / f"{task_id}.png"
         labeling.save_png(composed.image, poster, meta)

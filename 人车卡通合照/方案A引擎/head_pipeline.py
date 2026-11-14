@@ -288,7 +288,12 @@ def validate_head(head: Image.Image) -> dict:
 
 
 def generate_ai_head(photo_bytes: bytes, look_reference: Image.Image | None = None) -> Image.Image:
-    """复用仓库既有百炼调用，但只返回孤立透明头部（不贴固定画布）。"""
+    """【已取代，仅作迁移参考】早期直连百炼的实现。
+
+    新代码统一走 generation.orchestrator.generate_head(photo_bytes, look_id)：
+    提示词由穿搭规格组装，Provider 可替换，输出过统一验收并带溯源。
+    保留本函数只是为了让旧调用点与早期联调脚本仍可追溯。
+    """
     token = os.getenv("DASHSCOPE_API_KEY", "")
     workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "")
     if not (token and workspace):
@@ -338,9 +343,36 @@ def prepare_head(
     manual_box: list[float] | None = None,
     reference_head: Image.Image | None = None,
     strength: float = 1.0,
+    look_id: str | None = None,
 ) -> HeadResult:
-    """完整管线：定位 → 裁切 → 抠图 → 卡通化 → 色调匹配 → 归一化 → 验收。"""
+    """完整管线：定位 → 裁切 → 抠图 → 卡通化 → 色调匹配 → 归一化 → 验收。
+
+    mode='ai' 时委托 generation 编排器：按 look_id 取该套穿搭的专属提示词规格，
+    走可替换的 Provider 链与统一验收；失败自动降级到本地 NPR。
+    """
     photo = decode_photo(photo_bytes)
+    if mode == "ai":
+        if not look_id:
+            raise ValueError("AI 通道需要 look_id 才能加载该套穿搭的生成规格")
+        from generation import orchestrator
+        asset = orchestrator.generate_head(photo_bytes, look_id, manual_box=manual_box)
+        diag = dict(asset.diagnostics)
+        diag.update({
+            "photo_size": [photo.width, photo.height],
+            "face_box": None,
+            "head_box": None,
+            "segmentation": diag.get("segmentation_note", "由生图服务输出透明头部"),
+            "requested_mode": "ai",
+            "target_size": list(asset.image.size),
+            "provider": asset.provider,
+            "prompt_hash": asset.provenance.get("prompt_hash"),
+            "spec_version": asset.provenance.get("spec_version"),
+            "spec_reviewed": asset.provenance.get("spec_reviewed"),
+            "degraded": asset.degraded,
+        })
+        return HeadResult(image=asset.image,
+                          preview=asset.raw or asset.image,
+                          diagnostics=diag)
     rgb = np.asarray(photo)
     face = detect_face(rgb, manual_box)
     box = expand_head_box(face, photo.width, photo.height)

@@ -128,6 +128,10 @@ function showResult(j){
     ['卡通化方式',d.used_mode==='ai'?'AI 生图（多参考图编辑）':(d.mode==='sample'?'示例人物，未处理照片':d.mode==='reuse'?'复用上一张头部':'本地传统 NPR 卡通化')],
     ['抠图与拼接',d.segmentation||'示例头部，跳过'],
     ['头部验收',d.final_validation?JSON.stringify(d.final_validation.ok):'—'],
+    ['生成通道',d.provider||'本地 NPR'],
+    ['提示词指纹',d.prompt_hash||'—'],
+    ['穿搭规格',d.spec_version?('v'+d.spec_version+(d.spec_reviewed?'':' · 待美术确认')):'—'],
+    ['是否降级',d.degraded?'是，已用本地兜底':'否'],
     ['AI 降级原因',d.fallback_reason||'无'],
     ['车型母版',String(v.AIGC_VehicleSHA256||'').slice(0,16)+'…'],
     ['内容编号',String(v.AIGC_ContentID||'').slice(0,16)+'…'],
@@ -188,7 +192,7 @@ function init(){
     state.mode=b.dataset.mode;
     this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
     $('modeHint').textContent=state.mode==='ai'
-      ?'AI 只负责一张孤立的透明卡通头部：双参考图 + 三段式约束 + 输出验收；定位、抠图、拼接、合成仍由确定性管线完成。'
+      ?'AI 按当前穿搭的专属提示词规格生成一张孤立透明头部；双参考图＋三段式约束＋统一验收，失败自动降级。定位、拼接、合成与车型校验仍走确定性管线。'
       :'本地方式用保边平滑＋色阶量化＋描线，几何严格对应原图，不改动五官；无需联网、结果可复现。';
   });
   $('generate').addEventListener('click',function(){
