@@ -29,6 +29,10 @@ UPLOADS: dict[str, bytes] = {}
 OUTPUTS: dict[str, bytes] = {}
 JOBS: dict[str, dict] = {}
 LAST_UPLOAD = {"name": None}
+CORE_NODES = {
+    "LoadImage", "CheckpointLoaderSimple", "KSampler", "VAEEncode",
+    "VAEDecode", "CLIPTextEncode", "SaveImage",
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -70,7 +74,15 @@ class Handler(BaseHTTPRequestHandler):
             name = q.get("filename", [""])[0]
             return self.send_bytes(OUTPUTS.get(name, b"")) if name in OUTPUTS else self.send_json({"error": "not found"}, 404)
         if path == "/object_info":
-            return self.send_json({})
+            return self.send_json({k: {} for k in CORE_NODES})
+        if path.startswith("/object_info/"):
+            cls = unquote(path.rsplit("/", 1)[-1])
+            if cls not in CORE_NODES:
+                return self.send_json({}, 404)
+            if cls == "CheckpointLoaderSimple":
+                return self.send_json({cls: {"input": {"required": {
+                    "ckpt_name": [["v1-5-pruned-emaonly.safetensors"]]}}}})
+            return self.send_json({cls: {"input": {"required": {}}}})
         return self.send_json({"error": "not found"}, 404)
 
     def do_POST(self):

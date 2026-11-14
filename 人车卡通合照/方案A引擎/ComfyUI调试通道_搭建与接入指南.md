@@ -212,3 +212,29 @@ PASS   comfyui      输出可拼接 / 车型 QA PASS / 0 差异像素
 - **没有在真实 ComfyUI 上实测过**：本机只有假服务验证。换真机后必须重跑契约测试
   并用真实授权照片做样张评审，才能判断「像不像本人」。
 - 车型 QA PASS 仍只证明「成片里的车与母版一致」，不证明母版与实车一致。
+
+## 10. 跨设备接力：另一台电脑上的 WorkBuddy
+
+那台电脑的 WorkBuddy **没有本会话上下文**，所以不要指望「继续刚才的任务」，
+要给它一份自包含交接包。仓库里已经准备好两份文件：
+
+| 文件 | 用途 |
+| --- | --- |
+| 仓库根 `HANDOFF_ComfyUI端.md` | 完整交接卡：本机已完成什么、目标、稀疏克隆、六步操作、验收清单、禁止事项、回传方式 |
+| `generation/handoff_prompt.md` | **可直接复制粘贴**给另一台 WorkBuddy 的提示词 |
+| `generation/check_comfy_env.py` | 接力第一步的环境自检，输出 `output/comfy_env_report.json` |
+
+操作顺序：
+
+1. 本机确保 `feat/plan-a-engine` 已推送（当前 `a02d4bb` 之后再加交接包提交）。
+2. 那台电脑稀疏克隆（只拉必要目录，避开 2.9 GB 全量素材），用 WorkBuddy 打开该目录作为工作区。
+3. 把 `handoff_prompt.md` 的内容整段粘进对话框，让它自己读交接卡并按步骤执行。
+4. 它完成后会把真实 API 工作流、`node_map` 变更与结果文档推回**同一分支**。
+5. 本机 `git pull`，用 SSH 隧道指向真机重跑 `check_comfy_env` 与契约测试，再决定冻结规格或切回云端。
+
+关键约束写在交接卡里：不重做架构、不改 `chain` 默认顺序、不改 `look_specs` 的 `reviewed`、
+不提交人脸原图/密钥/模型权重、不要把 8188 暴露公网、不要把 mock 结果写成真实模型效果。
+
+> 已在离线假服务上把「自检 → 工作流注入 → 契约测试」整条接力流程预演通过：
+> `check_comfy_env` PASS、`npr/mock/comfyui` 三个 Provider 均 PASS 且 `correct_provider=true`。
+> 这验证的是流程可交接，不代表真机模型效果。

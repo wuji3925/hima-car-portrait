@@ -68,7 +68,7 @@ python3 人车卡通合照/专属爱车V1/服务联调.py
 
 新增 `head_pipeline.py` 处理「上传照片 → 人脸定位 → GrabCut 抠图 → 本地 NPR 或 AI 卡通化 → 人脸锚点对齐 → 领口拼接」，`app/` 是可运行的移动端单页 App 与异步任务服务（`python 人车卡通合照/方案A引擎/app/server.py --port 8790`），不配置生图密钥也能完整体验。传统卡通化与 AI 生图的原理差异、AI 五层约束方案见「传统卡通化与AI生图_研究与约束方案.md」。
 
-`generation/` 是供应商无关的生成子系统：10 套穿搭各有固定提示词规格与目标头部框（实测 10 套尺寸互不相同），生图 API 通过 `config.json` 配置化接入，业务层只认统一契约；换 Provider 后跑契约测试验证输出可拼接且车型 QA 仍 PASS。系统结构见「生成子系统_系统结构.md」。新增 `comfyui` Provider 可用另一台电脑上的 ComfyUI 开源模型做零成本调试，含 API 工作流骨架与离线假服务，见「ComfyUI调试通道_搭建与接入指南.md」。
+`generation/` 是供应商无关的生成子系统：10 套穿搭各有固定提示词规格与目标头部框（实测 10 套尺寸互不相同），生图 API 通过 `config.json` 配置化接入，业务层只认统一契约；换 Provider 后跑契约测试验证输出可拼接且车型 QA 仍 PASS。系统结构见「生成子系统_系统结构.md」。新增 `comfyui` Provider 可用另一台电脑上的 ComfyUI 开源模型做零成本调试，含 API 工作流骨架与离线假服务，见「ComfyUI调试通道_搭建与接入指南.md」。跨设备接力见仓库根 [HANDOFF_ComfyUI端.md](./HANDOFF_ComfyUI端.md) 与 `方案A引擎/generation/handoff_prompt.md`（可直接粘贴给另一台电脑的 WorkBuddy）。
 
 接下来的开发重点是把当前全车型、美术与背景库接入手机应用，再完成真实照片换头、组合导出与错误重试。正式上线的账号、部署和小红书封装仍需完成。
 

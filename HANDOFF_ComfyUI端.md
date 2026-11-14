@@ -1,0 +1,188 @@
+# 交接：ComfyUI 端接力任务卡
+
+> 这份文档是给**另一台装有 ComfyUI 的电脑上的 WorkBuddy** 看的。
+> 它没有本会话上下文，请把它当作唯一任务说明。读完再动手，不要重新设计架构。
+
+日期：2026-11-15 · 分支：`feat/plan-a-engine` · 提交基线：`a02d4bb`
+
+---
+
+## 1. 项目一句话
+
+「鸿蒙智行 · 专属爱车人车合照」：用户上传照片 → 生成保留本人特征的卡通头部 → 与**固定不变的车型母版**、穿搭、旅行背景分层合成 → 车型逐像素 QA → 保存/分享。
+最终要上小红书小组件，现在处在**用本地开源模型调试生成效果**的阶段。
+
+## 2. 本机（第一台电脑）已经完成什么
+
+| 已完成 | 位置 |
+| --- | --- |
+| 22 款车型 / 139 车色 / 10 套穿搭 / 10 张背景的资产库与索引 | 仓库既有目录 |
+| 方案 A 确定性合成引擎（车层零重绘 + QA 闸门 + AI 双标识） | `人车卡通合照/方案A引擎/` |
+| 上传照片 → 抠图 → 人脸锚点对齐 → 拼接的管线 | `head_pipeline.py` |
+| 供应商无关生成子系统：10 套穿搭专属提示词规格、可替换 Provider、统一验收、契约测试 | `generation/` |
+| 可运行的移动端 App（默认走云端链，会自动降级本地 NPR） | `app/server.py` |
+| **ComfyUI Provider（已写好、已用离线假服务验证协议）** | `generation/providers/comfy.py` |
+| API 格式骨架工作流 + node_map 说明 + 离线假服务 | `generation/workflows/`、`mock_comfy_server.py` |
+
+**已验证**：5 个 Provider 的离线契约测试中 `npr` / `mock` / `comfyui` 均 PASS，
+输出拼接后车型 QA 0 差异像素；App 切 `HIMA_HEAD_PROVIDER=comfyui` 指向假服务时端到端出图成功。
+**未验证**：真实 ComfyUI、真实开源模型、AI 头部的美术效果与「像不像本人」。
+
+## 3. 你（ComfyUI 端）的唯一目标
+
+> **让 `providers.comfyui` 在真实 ComfyUI 上跑通，产出可评审的卡通头部样张，
+> 并把「API 工作流 + node_map + 环境报告 + 样张结论」回传到本分支。**
+
+不要在另一台电脑上重做合成引擎、车型库、QA 或前端。不要改架构。
+
+## 4. 开始之前：把工作区准备好
+
+仓库是**私有**的，素材库约 2.9 GB。若只是为了调 ComfyUI，用稀疏克隆只拉必要目录：
+
+```sh
+git clone --filter=blob:none --no-checkout --branch feat/plan-a-engine \
+  https://github.com/wuji3925/hima-car-portrait.git
+cd hima-car-portrait
+git sparse-checkout init --cone
+git sparse-checkout set \
+  "人车卡通合照/方案A引擎" \
+  "人车卡通合照/车模穿搭与站位_V4" \
+  "人车卡通合照/旅行背景库" \
+  "人车卡通合照/卡通车型库_4比3_全色版/享界 G9"
+git checkout
+```
+
+- 若该机器未登录 GitHub：先 `gh auth login`（或配置 git credential）；
+  也可让 WorkBuddy 连接 GitHub 连接器后用自然语言拉取。
+- 需要 Python 3.10+：`python3 -m venv .venv && ./.venv/bin/pip install -r 人车卡通合照/方案A引擎/requirements.txt`
+- **不要**把 ComfyUI 的模型权重、工作流里的本地绝对路径、任何密钥提交进仓库。
+
+## 5. 按这个顺序做
+
+### 步骤 1 · 环境自检
+
+启动 ComfyUI（`python main.py --listen 127.0.0.1 --port 8188`，本机自测无需 `0.0.0.0`），然后：
+
+```sh
+cd 人车卡通合照/方案A引擎
+COMFYUI_BASE_URL=http://127.0.0.1:8188 \
+  ../../.venv/bin/python -m generation.check_comfy_env
+```
+
+会生成 `output/comfy_env_report.json`，告诉你：服务版本与 GPU、骨架工作流节点是否齐全、
+`CheckpointLoaderSimple` 可用模型列表、`node_map` 指向的节点是否存在。
+**先按报告把缺的节点/模型补齐**，不要跳过。
+
+### 步骤 2 · 把骨架升级成真正的工作流
+
+`generation/workflows/head_img2img_api.json` 只是协议骨架（SD1.5 img2img，无身份保持、无画风）。
+按 `generation/workflows/README.md` 在 ComfyUI 里加入：
+
+- 身份保持：InstantID（SDXL）或 PuLID（SDXL/FLUX）或 IP-Adapter FaceID
+- 画风：手办 / Q版 / 3D 卡通 LoRA
+- 可选：ControlNet（Depth / Canny）压住几何漂移
+- 保持 `denoise ≈ 0.45–0.55`，让几何尽量贴近输入
+
+在界面里用一张固定测试图跑通，**确认输出几何基本不变、只变画风**。
+
+### 步骤 3 · 导出 API 工作流并填 node_map
+
+ComfyUI 菜单 **File / Graph → Export (API)**（不是普通 Export）。
+存成 `generation/workflows/comfyui_head_api.json`，然后更新
+`generation/config.json → providers.comfyui`：
+
+```jsonc
+"workflow": "workflows/comfyui_head_api.json",
+"node_map": {
+  "load_image": "<LoadImage 节点 ID>",
+  "positive":   "<正向提示词节点 ID>",
+  "negative":   "<负向提示词节点 ID>",
+  "sampler":    "<KSampler 节点 ID>",
+  "save":       "<SaveImage 节点 ID>",
+  "output_node":"<取图节点 ID>"
+}
+```
+
+找 ID 的技巧：在控件里填 `ZZPROMPTZZ`，导出后搜它。
+`alpha_mode` 保持 `local`（本地管透明与几何）；只有工作流内确实加了 BiRefNet 输出 RGBA 时才改 `comfy`。
+
+### 步骤 4 · 跑真实契约测试
+
+```sh
+cd 人车卡通合照/方案A引擎
+COMFYUI_BASE_URL=http://127.0.0.1:8188 \
+  ../../.venv/bin/python -m generation.conformance --offline
+```
+
+期望 `comfyui` 为 **PASS**，且 `correct_provider: true`（不能是静默降级到 npr）。
+同时确认 `vehicle_qa_pass: true`、`mismatched_pixels: 0`。
+
+### 步骤 5 · 十套穿搭样张回归
+
+用一组**有授权的成人正面照**（覆盖短发/长发/眼镜/不同角度），对 10 套穿搭各出 1–2 张：
+
+```sh
+HIMA_HEAD_PROVIDER=comfyui COMFYUI_BASE_URL=http://127.0.0.1:8188 \
+  ../../.venv/bin/python 人车卡通合照/方案A引擎/app/server.py --port 8790
+```
+
+在 App 选「AI 生图」，逐套生成并保存成片到 `output/样张/`（该目录已被 gitignore）。
+重点看 M3（`separate` schema）与 M5（墨镜）两套，以及领口接合、头部朝向、
+`target_head_size` 是否匹配。记录：像不像本人、发型/眼镜是否保留、画风与 3D 身体是否统一、
+每张耗时 P50/P95。
+
+### 步骤 6 · 回传
+
+提交并推送到**同一个分支**，不要开新分支、不要合并 main：
+
+```sh
+git add 人车卡通合照/方案A引擎/generation/workflows/comfyui_head_api.json \
+        人车卡通合照/方案A引擎/generation/config.json \
+        人车卡通合照/方案A引擎/generation/HANDOFF_结果.md
+git commit -m "comfy: real workflow, node_map and sample review from ComfyUI host"
+git push origin feat/plan-a-engine
+```
+
+`HANDOFF_结果.md` 请写清：环境报告摘要、实际用的模型与版本、node_map 变更、
+十套样张结论、失败与降级记录、**许可核对结论**、以及本机需要复核的事项。
+样张图片体积大，可用 `git lfs` 或只留在本地并在文档里写路径，不要直接塞进仓库。
+
+## 6. 验收标准（做到这些才算接力完成）
+
+- [ ] `check_comfy_env` 报告无缺失节点/模型
+- [ ] API 工作流在真实 ComfyUI 上能出图
+- [ ] `generation.conformance --offline` 中 `comfyui` PASS 且 `correct_provider: true`
+- [ ] 至少 10 套穿搭各 1 张成片，车型 QA 均 PASS（0 差异像素）
+- [ ] `config.json` 的 `node_map` 与导出工作流一致
+- [ ] 结果文档与工作流已推送到 `feat/plan-a-engine`
+
+## 7. 禁止事项
+
+- **不要**把车辆交给任何生成模型重画；车层始终来自已验收母版。
+- **不要**改 `chain` 的默认顺序（上线仍以云端为主）；调试用 `HIMA_HEAD_PROVIDER=comfyui` 临时切。
+- **不要**改 `look_specs.json` 的 `reviewed` 状态（由美术/品牌签字，不由调试端决定）。
+- **不要**提交人脸原图、密钥、模型权重或含本地绝对路径的工作流。
+- **不要**把 `mock` / `synthetic` 结果当作真实模型效果写进结论。
+- ComfyUI 原生 API 无鉴权，不要把 8188 暴露到公网。
+
+## 8. 本机（第一台电脑）拿到结果后怎么接
+
+```sh
+git pull origin feat/plan-a-engine
+# 用 SSH 隧道或局域网指向那台真机
+ssh -L 8188:127.0.0.1:8188 user@comfy-host
+COMFYUI_BASE_URL=http://127.0.0.1:8188 \
+  ./.venv/bin/python 人车卡通合照/方案A引擎/generation/conformance.py --offline
+```
+
+确认 `comfyui` PASS 后，再由本机决定：继续调提示词、冻结 `reviewed`，或切回云端 API 做投放准备。
+
+## 9. 背景资料（按需阅读）
+
+| 文档 | 内容 |
+| --- | --- |
+| `人车卡通合照/方案A引擎/ComfyUI调试通道_搭建与接入指南.md` | 跨机连接、模型清单、参数、常见坑、许可风险 |
+| `人车卡通合照/方案A引擎/生成子系统_系统结构.md` | Provider 契约、规格、降级链、契约测试 |
+| `人车卡通合照/方案A引擎/传统卡通化与AI生图_研究与约束方案.md` | 传统卡通化与 AI 生图的差别、AI 五层约束 |
+| `人车卡通合照/方案A引擎/方案A_落地规范_V1.0.md` | 车层零重绘与 QA 闸门 |
+| `README.md` | 全仓目录与协同约定 |
