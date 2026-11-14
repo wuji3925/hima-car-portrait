@@ -238,3 +238,136 @@ PASS   comfyui      输出可拼接 / 车型 QA PASS / 0 差异像素
 > 已在离线假服务上把「自检 → 工作流注入 → 契约测试」整条接力流程预演通过：
 > `check_comfy_env` PASS、`npr/mock/comfyui` 三个 Provider 均 PASS 且 `correct_provider=true`。
 > 这验证的是流程可交接，不代表真机模型效果。
+
+## 11. 装哪个模型：明确首选 Qwen-Image-Edit-2511
+
+**结论：首选 `Qwen-Image-Edit-2511`（Apache-2.0）。** 结构化台账见
+`generation/model_profiles.json`，那里记录了三档方案的许可、显存、文件清单与风险。
+
+### 为什么是它（而不是常见的 SDXL + InstantID）
+
+| 判断维度 | Qwen-Image-Edit-2511 | SDXL + InstantID / PuLID / FLUX Kontext |
+| --- | --- | --- |
+| 商用许可 | **Apache-2.0，权重与代码可商用** | InstantID/PuLID 依赖的 **InsightFace antelopev2 仅限非商用研究**；FLUX.1 dev/Kontext 是 Non-Commercial License，商用要向 BFL 买授权 |
+| 提示词语言 | 原生中英文，我们 `look_specs.json` 的中文三段式可直接注入 | Kontext 官方仅英文；SDXL 需翻译并重新调 |
+| 参考图 | 最多 3 张，正好「用户照片 + 该套示例头部」 | InstantID 单张身份图；IP-Adapter 多图但会带风格泄漏 |
+| 身份一致性 | 2511 版专门改进角色一致性、减少图像漂移 | InstantID 相似度高但会锁参考图姿态 |
+| 朝向问题 | **指令式编辑能把正面自拍转成与模板一致的约 35° 侧转** | img2img 低 denoise 改不动朝向，高 denoise 又丢身份 |
+| ComfyUI 支持 | 原生模板（v0.3.51+），无需一堆自定义节点 | 需 InstantID / IPAdapter / insightface 等自定义节点 |
+
+> ⚠️ 别混淆：**Qwen-Image-2.1 是另一个模型，采用 Qwen Research License，仅限研究评估、非商用**。
+> 要 Apache-2.0 就认准 `Qwen-Image-Edit-2511`（或 2509）。
+
+### 安装清单
+
+| 文件 | 放置目录 | 说明 |
+| --- | --- | --- |
+| `qwen_image_edit_fp8_e4m3fn.safetensors` | `models/diffusion_models/` | 或 unsloth 的 `Qwen-Image-Edit-2511-GGUF` Q4_K_M |
+| `qwen_2.5_vl_7b_fp8_scaled.safetensors` | `models/text_encoders/` | 约 9.4 GB，另需系统内存装得下 |
+| `qwen_image_vae.safetensors` | `models/vae/` | 约 250 MB |
+| 4-step Lightning LoRA | `models/loras/` | 16 GB 卡强烈建议，否则 40 steps + CFG 会爆显存/极慢 |
+| `ComfyUI-GGUF`（若用 GGUF） | `custom_nodes/` | `git clone https://github.com/city96/ComfyUI-GGUF` |
+
+显存分档：12 GB → Q4_0 GGUF（≈11.9 GB，下限）；**16 GB → Q4_K_M（≈13.2 GB，甜点，配 Lightning LoRA 约 27 s/张）**；
+24 GB → FP8（≈20.5 GB）或 Q8_0；40 GB+ → BF16。系统内存建议 ≥32 GB。
+ComfyUI 里走 **Workflow → Browse Templates → Qwen-Image-Edit** 起手。
+
+### 接入本项目（配置驱动，不改代码）
+
+`generation/config.json → providers.comfyui` 已有 `active_profile` 与两个 profile：
+
+```sh
+# 当前默认：img2img 协议骨架（验证链路用）
+"active_profile": "img2img_skeleton"
+
+# 切到 Qwen：改成 qwen_image_edit_2511；也可临时用环境变量
+COMFY_PROFILE=qwen_image_edit_2511 ...
+```
+
+切换前完成三件事：
+
+1. 在 ComfyUI 里把官方 Qwen-Image-Edit 模板跑通，**Export (API)** 存成
+   `generation/workflows/qwen_image_edit_api.json`；
+2. 把 `profiles.qwen_image_edit_2511.injections` 里的 4 个 `REPLACE_*_ID`
+   换成实际节点 ID（身份图 LoadImage / 风格图 LoadImage / 指令文本节点 / seed 节点）；
+3. `COMFY_PROFILE=qwen_image_edit_2511 COMFYUI_BASE_URL=<地址> python -m generation.check_comfy_env`
+   应无问题，再跑契约测试。
+
+`injections` 是通用机制：任意工作流按配置注入 `uploaded_identity` / `uploaded_style` /
+`prompt` / `negative_prompt` / `seed` / `denoise` / `filename_prefix`，
+**换模型不用改 Provider 代码**。指令编辑模型**不注入 denoise**（profile 里设为 `null`）。
+
+### 与方案 A 架构的适配要点
+
+- `alpha_mode` 保持 `local`：透明与几何仍由本地管线负责，模型只输出 RGB；
+- 指令编辑**会改变几何**，所以输出必须过 `validator`，并由本地人脸锚点对齐兜底；
+  建议同时保留一组「只改纹理、不改朝向」的低改动对照样张，用它分离「画风问题」与「几何问题」；
+- 中文三段式提示词（`look_specs.json`）直接作为指令注入，不必翻译；
+- 十套穿搭的示例头部作为第二参考图，由 `uploaded_style` 注入。
+
+### 许可与合规清单
+
+上线前逐个核对：基座模型、编辑模型、LoRA、身份保持适配器、人脸检测/特征提取权重。
+InsightFace 代码是 MIT，但 `buffalo_l` / `antelopev2` 预训练权重仅限非商用研究，可单独申请授权；
+社区 LoRA 授权各异。即便模型许可干净，使用真人肖像仍需本人授权，
+发布需按《标识办法》加显式角标与隐式元数据。
+
+## 12. 用 Tailscale 远程调用
+
+### 启动顺序（重要）
+
+**先连 Tailscale，再启动 ComfyUI**，否则绑定 Tailscale IP 会失败：
+
+```sh
+# 那台电脑
+tailscale up
+tailscale ip -4                       # 记下 100.x.y.z
+python main.py --listen 127.0.0.1,100.x.y.z --port 8188 --disable-auto-launch
+```
+
+`--listen` **不带值**等于绑到 `0.0.0.0,::`（所有接口），本机之前文档里的裸 `--listen 0.0.0.0`
+应改成上面这种「只听本机 + Tailscale 地址」的写法。检查监听：
+
+```sh
+lsof -nP -iTCP:8188 -sTCP:LISTEN     # macOS
+ss -tlnp | grep 8188                 # Linux
+netstat -ano | findstr :8188         # Windows
+```
+
+本机设置：
+
+```sh
+export COMFYUI_BASE_URL=http://100.x.y.z:8188
+export HIMA_HEAD_PROVIDER=comfyui
+./.venv/bin/python 人车卡通合照/方案A引擎/app/server.py --port 8790
+```
+
+`GET /api/config` 里 `generation.providers[comfyui].available` 应为 `true`。
+
+### 安全边界
+
+| 必须做 | 原因 |
+| --- | --- |
+| 只绑 `127.0.0.1,<TailscaleIP>` | ComfyUI 原生 API **无鉴权**，绑 0.0.0.0 会把 GPU 与历史记录暴露给整个局域网 |
+| 不用 `tailscale funnel` | 它把服务发布到公网，且没有登录保护 |
+| 不做路由器端口转发 | 同上 |
+| 不加 `--enable-cors-header` | 会让任意网站驱动你的 ComfyUI；本项目是 Python 后端直接调用，不需要 CORS |
+| 可选 Caddy + basicauth 或 `tailscale serve --bg 8188` | 同一 tailnet 内其他设备也能访问 8188；多一层保护。用 serve 时 URL 变为 HTTPS，注意 Host/Origin 检查 |
+
+### 链路自检
+
+```sh
+cd 人车卡通合照/方案A引擎
+COMFYUI_BASE_URL=http://100.x.y.z:8188 \
+  ../../.venv/bin/python -m generation.check_remote_link
+```
+
+输出 `output/remote_link_report.json`：地址是否在 `100.64/10` 网段、`/system_stats` 的 RTT 中位数、
+上传测试图的耗时与吞吐、取回耗时，并给出超时与 DERP 中继提示。
+
+- RTT > 250 ms 通常说明走了 DERP 中继，用 `tailscale ping <host>` / `tailscale status` 检查直连；
+- `config.json` 已把 `timeout_seconds` 提到 600、`poll_interval_seconds` 设为 0.8，
+  给远程生成留余量；真实生成耗时仍需另测 P50/P95；
+- 头部 crop 图通常几百 KB，Tailscale 带宽足够；若上传 >5 s，先把输入压到 1024 px 内；
+- 常见故障：`available()` 探测缓存 20 秒，刚启动服务时等一下再试；
+  400 多半是 `injections` 节点 ID 与导出工作流不一致。

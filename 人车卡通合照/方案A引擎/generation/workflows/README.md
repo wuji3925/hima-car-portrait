@@ -80,3 +80,38 @@ COMFYUI_BASE_URL=http://127.0.0.1:8189 ../../.venv/bin/python -m generation.conf
 HIMA_HEAD_PROVIDER=comfyui COMFYUI_BASE_URL=http://<IP>:8188 \
   ../../.venv/bin/python 人车卡通合照/方案A引擎/app/server.py
 ```
+
+## 6. 首选模型 Qwen-Image-Edit-2511 的配方
+
+模型选型与许可见 `generation/model_profiles.json` 与指南 §11。
+**这个模型是「指令编辑」而不是 img2img**：没有 `VAEEncode + denoise` 那一套，
+所以不要套用 `head_img2img_api.json` 的节点结构，也不要给 KSampler 注入 `denoise`。
+
+从 ComfyUI 官方 **Workflow → Browse Templates → Qwen-Image-Edit** 起手，
+跑通后 **Export (API)** 存成 `workflows/qwen_image_edit_api.json`，
+再把 `config.json → profiles.qwen_image_edit_2511.injections` 的占位节点 ID 换成实际 ID：
+
+```jsonc
+"injections": [
+  { "node_id": "<身份图 LoadImage 的 ID>", "field": "image", "source": "uploaded_identity" },
+  { "node_id": "<风格图 LoadImage 的 ID>", "field": "image", "source": "uploaded_style", "optional": true },
+  { "node_id": "<指令文本节点的 ID>",      "field": "text",  "source": "prompt" },
+  { "node_id": "<seed 节点的 ID>",         "field": "seed",  "source": "seed", "optional": true }
+]
+```
+
+`source` 允许值：`uploaded_identity` / `uploaded_style` / `prompt` / `negative_prompt` /
+`seed` / `denoise` / `filename_prefix`。Provider 会把这些值写进导出工作流的对应节点，
+**换模型只改这段配置，不改 Python 代码**。
+
+切换：
+
+```sh
+# 永久：改 config.json 的 active_profile 一行
+# 临时：
+COMFY_PROFILE=qwen_image_edit_2511 COMFYUI_BASE_URL=<地址> \
+  ../../.venv/bin/python -m generation.check_comfy_env
+```
+
+注意：指令编辑会改变几何，输出仍要过 `validator`，透明与锚点对齐仍由本地管线负责
+（`alpha_mode: local`）。建议同时留一组「只改纹理、低改动」的对照样张。

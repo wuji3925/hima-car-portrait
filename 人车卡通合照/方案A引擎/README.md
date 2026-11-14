@@ -47,7 +47,13 @@ cd 人车卡通合照/方案A引擎 && ../../.venv/bin/python -m generation.conf
 cd 人车卡通合照/方案A引擎
 ../../.venv/bin/python -m generation.mock_comfy_server --port 8189          # 终端 A
 COMFYUI_BASE_URL=http://127.0.0.1:8189 ../../.venv/bin/python -m generation.conformance --offline  # 终端 B
-# 真机：HIMA_HEAD_PROVIDER=comfyui COMFYUI_BASE_URL=http://<IP>:8188 ...app/server.py
+# 真机（Tailscale）：HIMA_HEAD_PROVIDER=comfyui COMFYUI_BASE_URL=http://100.x.y.z:8188 ...app/server.py
+
+# 9. 模型/工作流 profile 与远程链路自检
+cd 人车卡通合照/方案A引擎
+COMFYUI_BASE_URL=http://100.x.y.z:8188 ../../.venv/bin/python -m generation.check_remote_link
+COMFY_PROFILE=qwen_image_edit_2511 COMFYUI_BASE_URL=http://100.x.y.z:8188 \
+  ../../.venv/bin/python -m generation.check_comfy_env
 ```
 
 常用参数：

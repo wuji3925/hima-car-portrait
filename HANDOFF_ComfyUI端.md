@@ -61,7 +61,15 @@ git checkout
 
 ### 步骤 1 · 环境自检
 
-启动 ComfyUI（`python main.py --listen 127.0.0.1 --port 8188`，本机自测无需 `0.0.0.0`），然后：
+用户将用 **Tailscale** 远程调用本机，所以按指南 §12 绑定地址：
+`tailscale up` 之后再启动 ComfyUI（顺序反了会绑定失败）：
+
+```sh
+python main.py --listen 127.0.0.1,$(tailscale ip -4) --port 8188 --disable-auto-launch
+```
+
+不要裸 `--listen`（会绑到所有接口）、不要用 `tailscale funnel`、不要加 `--enable-cors-header`。
+本机自测可只用 `127.0.0.1`；第一台电脑会用 `check_remote_link.py` 验证远程链路。然后：
 
 ```sh
 cd 人车卡通合照/方案A引擎
@@ -73,17 +81,25 @@ COMFYUI_BASE_URL=http://127.0.0.1:8188 \
 `CheckpointLoaderSimple` 可用模型列表、`node_map` 指向的节点是否存在。
 **先按报告把缺的节点/模型补齐**，不要跳过。
 
-### 步骤 2 · 把骨架升级成真正的工作流
+### 步骤 2 · 装模型并搭工作流（首选已定：Qwen-Image-Edit-2511）
 
-`generation/workflows/head_img2img_api.json` 只是协议骨架（SD1.5 img2img，无身份保持、无画风）。
-按 `generation/workflows/README.md` 在 ComfyUI 里加入：
+模型选型见 `generation/model_profiles.json` 与指南 §11。**首选 Qwen-Image-Edit-2511**：
+Apache-2.0 可商用、原生中文指令、最多 3 张参考图、2511 版改进角色一致性，
+还能把正面自拍转成与模板一致的侧转朝向。按 §11 安装三个权重文件 + 4-step Lightning LoRA，
+从 ComfyUI 官方 **Workflow → Browse Templates → Qwen-Image-Edit** 起手。
 
-- 身份保持：InstantID（SDXL）或 PuLID（SDXL/FLUX）或 IP-Adapter FaceID
-- 画风：手办 / Q版 / 3D 卡通 LoRA
-- 可选：ControlNet（Depth / Canny）压住几何漂移
-- 保持 `denoise ≈ 0.45–0.55`，让几何尽量贴近输入
+**不要**把 InstantID / PuLID / FLUX.1 Kontext 当上线方案：
+InsightFace antelopev2 与 FLUX dev 都是非商用许可，品牌投放有硬伤（仅可作低显存链路验证）。
+注意别混淆 Qwen-Image-2.1（Qwen Research License，非商用）。
 
-在界面里用一张固定测试图跑通，**确认输出几何基本不变、只变画风**。
+`head_img2img_api.json` 只是 img2img 协议骨架，用于验证链路；正式工作流请用 Qwen 模板
+**Export (API)** 存成 `generation/workflows/qwen_image_edit_api.json`，
+把 `config.json → providers.comfyui.active_profile` 切到 `qwen_image_edit_2511`
+（或临时用 `COMFY_PROFILE=qwen_image_edit_2511`），并替换 `injections` 里的占位节点 ID。
+指令编辑模型**不注入 denoise**，且会改变几何——输出必须过 `validator` 与本地人脸锚点对齐，
+建议同时保留一组「只改纹理」的低改动对照样张，用来分离画风问题与几何问题。
+
+在界面里用一张固定测试图跑通，确认「像本人、画风统一、朝向接近模板」。
 
 ### 步骤 3 · 导出 API 工作流并填 node_map
 
@@ -151,9 +167,12 @@ git push origin feat/plan-a-engine
 
 - [ ] `check_comfy_env` 报告无缺失节点/模型
 - [ ] API 工作流在真实 ComfyUI 上能出图
+- [ ] `active_profile` 切到 `qwen_image_edit_2511`，`injections` 占位节点 ID 已按 Export (API) 替换，
+      该 profile 下 `check_comfy_env` 无问题
 - [ ] `generation.conformance --offline` 中 `comfyui` PASS 且 `correct_provider: true`
 - [ ] 至少 10 套穿搭各 1 张成片，车型 QA 均 PASS（0 差异像素）
-- [ ] `config.json` 的 `node_map` 与导出工作流一致
+- [ ] `config.json` 的 `injections` / `node_map` 与导出工作流一致
+- [ ] 结果文档写明模型与 LoRA 的许可核对结论
 - [ ] 结果文档与工作流已推送到 `feat/plan-a-engine`
 
 ## 7. 禁止事项
@@ -163,7 +182,9 @@ git push origin feat/plan-a-engine
 - **不要**改 `look_specs.json` 的 `reviewed` 状态（由美术/品牌签字，不由调试端决定）。
 - **不要**提交人脸原图、密钥、模型权重或含本地绝对路径的工作流。
 - **不要**把 `mock` / `synthetic` 结果当作真实模型效果写进结论。
-- ComfyUI 原生 API 无鉴权，不要把 8188 暴露到公网。
+- ComfyUI 原生 API 无鉴权，不要把 8188 暴露到公网；不要裸 `--listen`、
+  不要用 `tailscale funnel`、不要加 `--enable-cors-header`、不要做路由器端口转发。
+- **不要**把 Qwen-Image-2.1（非商用）误装成 Qwen-Image-Edit-2511（Apache-2.0）。
 
 ## 8. 本机（第一台电脑）拿到结果后怎么接
 

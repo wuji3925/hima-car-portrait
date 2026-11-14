@@ -82,34 +82,56 @@ class ComfyUIProvider(HeadGenerator):
             raise TransportError(f"{self.name}: /upload/image 未返回文件名")
         return str(name)
 
-    def _workflow(self, req: GenerationRequest, image_names: dict) -> dict:
+    def _injections(self) -> list[dict]:
+        """通用注入规则；没有显式 injections 时由旧 node_map 兼容生成。
+
+        这样 img2img 骨架与 Qwen-Image-Edit 这类指令编辑工作流可以共用同一个
+        Provider：差异只体现在 config.json 的 injections 列表里。
+        """
+        if self.cfg.get("injections"):
+            return list(self.cfg["injections"])
+        m = self.cfg.get("node_map", {})
+        mapping = [
+            ("load_image", "image", "uploaded_identity", False),
+            ("style_image", "image", "uploaded_style", True),
+            ("positive", "text", "prompt", False),
+            ("negative", "text", "negative_prompt", True),
+            ("sampler", "seed", "seed", False),
+            ("sampler", "denoise", "denoise", True),
+            ("save", "filename_prefix", "filename_prefix", True),
+        ]
+        return [{"node_id": str(m[key]), "field": field,
+                 "source": source, "optional": optional}
+                for key, field, source, optional in mapping if key in m]
+
+    def _workflow(self, req: GenerationRequest, image_names: dict) -> tuple[dict, int]:
         path = GENERATION / self.cfg.get("workflow", "workflows/head_img2img_api.json")
         if not path.exists():
             raise ProviderUnavailable(f"{self.name}: 工作流模板不存在 {path}")
         graph = json.loads(path.read_text(encoding="utf-8"))
-        node_map = self.cfg["node_map"]
-
-        def node(key):
-            nid = str(node_map.get(key, ""))
-            if not nid or nid not in graph:
-                raise ProviderUnavailable(
-                    f"{self.name}: node_map.{key}={nid!r} 不在工作流中，请按 Export(API) 的实际节点 ID 配置")
-            return graph[nid]["inputs"]
-
-        node("load_image")["image"] = image_names["identity"]
-        if "style_image" in node_map and "style" in image_names:
-            node("style_image")["image"] = image_names["style"]
-        node("positive")["text"] = req.prompt
-        if "negative" in node_map:
-            node("negative")["text"] = self.cfg.get("negative_prompt", "")
-        sampler = node("sampler")
         seed = int(self.cfg.get("seed", -1))
-        sampler["seed"] = seed if seed >= 0 else random.randint(1, 2 ** 31 - 1)
-        if "denoise" in self.cfg:
-            sampler["denoise"] = float(self.cfg["denoise"])
-        if "save" in node_map:
-            node("save")["filename_prefix"] = f"hima_{req.look_id}_{req.attempt}_"
-        return graph, sampler["seed"]
+        seed = seed if seed >= 0 else random.randint(1, 2 ** 31 - 1)
+        sources = {
+            "uploaded_identity": image_names.get("identity"),
+            "uploaded_style": image_names.get("style"),
+            "prompt": req.prompt,
+            "negative_prompt": self.cfg.get("negative_prompt", ""),
+            "seed": seed,
+            "denoise": self.cfg.get("denoise"),
+            "filename_prefix": f"hima_{req.look_id}_{req.attempt}_",
+        }
+        for inj in self._injections():
+            nid = str(inj["node_id"])
+            value = sources.get(inj["source"])
+            optional = bool(inj.get("optional"))
+            if value is None or nid not in graph:
+                if optional:
+                    continue
+                raise ProviderUnavailable(
+                    f"{self.name}: 无法把 {inj['source']} 注入节点 {nid}.{inj['field']}；"
+                    "请按 Export(API) 的实际节点 ID 更新 injections")
+            graph[nid]["inputs"][inj["field"]] = value
+        return graph, seed
 
     def _submit(self, graph: dict) -> str:
         payload = json.dumps({"prompt": graph, "client_id": uuid.uuid4().hex},
@@ -195,7 +217,9 @@ class ComfyUIProvider(HeadGenerator):
         started = time.time()
         local_png, alpha, center, face_w, seg_fallback, crop_size = self._local_geometry(req)
         names = {"identity": self._upload(f"hima_{req.look_id}_{req.attempt}.png", local_png)}
-        if "style_image" in self.cfg.get("node_map", {}):
+        needs_style = any(i.get("source") == "uploaded_style"
+                          for i in self._injections())
+        if needs_style:
             style_path = req.metadata.get("style_reference_path")
             if style_path:
                 names["style"] = self._upload("hima_style.png", Path(style_path).read_bytes())

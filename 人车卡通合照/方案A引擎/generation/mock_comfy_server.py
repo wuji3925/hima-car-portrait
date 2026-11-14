@@ -72,7 +72,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/view":
             q = parse_qs(u.query)
             name = q.get("filename", [""])[0]
-            return self.send_bytes(OUTPUTS.get(name, b"")) if name in OUTPUTS else self.send_json({"error": "not found"}, 404)
+            data = OUTPUTS.get(name)
+            if data is None:
+                data = UPLOADS.get(name)
+            return self.send_bytes(data) if data is not None else self.send_json({"error": "not found"}, 404)
         if path == "/object_info":
             return self.send_json({k: {} for k in CORE_NODES})
         if path.startswith("/object_info/"):

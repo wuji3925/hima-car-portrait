@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-15",
+  "recommended": "qwen_image_edit_2511",
+  "selection_basis": [
+    "品牌项目要能上线，权重许可必须是可商用的；调试可用 ≠ 投放可用",
+    "本项目的 look_specs.json 提示词是中文三段式，模型最好原生支持中文指令",
+    "每套穿搭已有示例头部作为风格/朝向参考，模型需支持多参考图",
+    "上传的是正面自拍，模板是侧转 35 度，模型需要能按指令改变朝向而不丢身份",
+    "必须与 alpha_mode=local 的确定性几何管线共存，输出只需是 RGB 图"
+  ],
+  "profiles": {
+    "qwen_image_edit_2511": {
+      "display_name": "Qwen-Image-Edit-2511（首选）",
+      "route": "instruction_edit",
+      "publisher": "阿里通义千问",
+      "license": "Apache-2.0（代码与权重，允许商用）",
+      "license_note": "注意别与 Qwen-Image-2.1 混淆：后者是 Qwen Research License，仅限研究评估，非商用。",
+      "size": "20B MMDiT + Qwen2.5-VL 7B 文本编码器",
+      "vram": {
+        "12GB": "Q4_0 GGUF ≈ 11.9GB，可用下限",
+        "16GB": "Q4_K_M GGUF ≈ 13.2GB（甜点），配 4-step Lightning LoRA 约 27s/张",
+        "24GB": "FP8 ≈ 20.5GB 或 Q8_0 GGUF ≈ 21.8GB，接近满血",
+        "40GB+": "BF16 ≈ 40.9GB",
+        "system_ram": "建议 ≥32GB，文本编码器 fp8 约 9.4GB 需装得下"
+      },
+      "files": [
+        {"path": "models/diffusion_models/qwen_image_edit_fp8_e4m3fn.safetensors", "note": "或用 unsloth Qwen-Image-Edit-2511-GGUF 的 Q4_K_M"},
+        {"path": "models/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "note": "约 9.4GB"},
+        {"path": "models/vae/qwen_image_vae.safetensors", "note": "约 250MB"}
+      ],
+      "comfyui_support": "原生支持（v0.3.51+），Workflow → Browse Templates → Qwen-Image-Edit，无需自定义节点；GGUF 需 ComfyUI-GGUF",
+      "capabilities": ["中文/英文指令编辑", "最多 3 张参考图", "2511 改进角色一致性与图像漂移", "内置部分社区 LoRA 能力", "可改朝向/光照/画风"],
+      "why_recommended": [
+        "Apache-2.0，是本次唯一没有商用许可硬伤的强力方案",
+        "中文三段式提示词可直接注入，不必翻译成英文再调",
+        "双参考图正好对应「用户照片 + 该套穿搭示例头部」",
+        "指令式编辑能把正面照转成与模板一致的约 35 度侧转，解决 SDXL img2img 改不了朝向的问题",
+        "ComfyUI 原生模板，节点依赖最少，Tailscale 远端维护成本低"
+      ],
+      "fit_with_project": {
+        "alpha_mode": "local",
+        "denoise": null,
+        "denoise_note": "编辑模型不是 VAEEncode+denoise 的 img2img 流程，不要注入 denoise；用 injections 配置把 prompt 注入指令节点",
+        "geometry_risk": "指令编辑会改变几何，输出必须过 validator，并由本地人脸锚点对齐兜底；建议保留「只改纹理」的低改动对照样张"
+      },
+      "install_extras": [
+        "4-step Lightning LoRA（16GB 显存强烈建议，否则 40 steps + CFG 会爆显存/极慢）",
+        "可选：BiRefNet 官方去背景节点（仅当切换 alpha_mode=comfy）"
+      ],
+      "risks": [
+        "20B 模型体积大，首次下载与冷启动慢",
+        "编辑结果可能改动脸型/发型，需要样张评审而非只看单张好图",
+        "GGUF 量化会有画质损失，Q3 以下不推荐"
+      ],
+      "status": "recommended"
+    },
+    "sdxl_instantid": {
+      "display_name": "SDXL 1.0 + InstantID + 3D/手办风格 LoRA（低显存备选）",
+      "route": "img2img",
+      "license": "SDXL: Stability Community License（年营收 <100 万美元可商用）；InstantID 代码 Apache-2.0，但**其 checkpoint 与 InsightFace antelopev2 权重仅限非商用研究**",
+      "vram": "8–12GB",
+      "comfyui_support": "需自定义节点：ComfyUI_InstantID、ComfyUI_IPAdapter_plus、insightface 依赖",
+      "capabilities": ["单张照片身份保持", "可叠 ControlNet 锁姿态", "LoRA 生态最丰富"],
+      "why_not_primary": [
+        "身份保持依赖 InsightFace 非商用权重，品牌投放有许可风险",
+        "InstantID 默认把参考图人脸关键点当姿态，会锁正面朝向，与侧转 35 度模板不匹配",
+        "img2img 低 denoise 改不动朝向，高 denoise 又会丢身份"
+      ],
+      "fit_with_project": {"alpha_mode": "local", "denoise": 0.5,
+                            "denoise_note": "与现有 head_img2img_api.json 骨架同构，最适合只验证链路"},
+      "status": "debug_only"
+    },
+    "flux_kontext_dev": {
+      "display_name": "FLUX.1 Kontext [dev] / PuLID-Flux（不推荐用于本项目投放）",
+      "route": "instruction_edit",
+      "license": "FLUX.1 [dev] Non-Commercial License；PuLID 代码 Apache-2.0 但叠加 FLUX dev 与 InsightFace 非商用条款",
+      "vram": "12–16GB（FP8/GGUF）",
+      "capabilities": ["指令编辑", "风格迁移", "画质好"],
+      "why_not_primary": [
+        "商用需向 Black Forest Labs 购买授权",
+        "Kontext 官方提示词仅英文，本项目中文规格要翻译并重新调",
+        "FLUX.2 klein 4B 虽为 Apache-2.0，但能力定位不同，需另做评审"
+      ],
+      "status": "not_recommended"
+    }
+  },
+  "license_checklist": [
+    "上线前逐个核对：基座模型、编辑模型、LoRA、身份保持适配器、人脸检测/特征提取权重",
+    "InsightFace 代码是 MIT，但 buffalo_l / antelopev2 预训练权重仅限非商用研究，可单独申请商用授权",
+    "Civitai 等社区的风格 LoRA 授权各异，不要默认「开源 = 可商用」",
+    "即便模型许可干净，使用真人肖像仍需本人授权；发布需按《标识办法》加显式/隐式 AI 标识"
+  ],
+  "evidence_note": "版本、许可与显存数据来自 2026 年公开资料整理；实际以模型卡、Hugging Face 仓库许可文件与控制台为准，部署前需复核。"
+}

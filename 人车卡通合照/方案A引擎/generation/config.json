@@ -54,24 +54,46 @@
     "comfyui": {
       "kind": "comfy",
       "version": "1.0",
+      "active_profile": "img2img_skeleton",
       "base_url_env": "COMFYUI_BASE_URL",
       "base_url_default": "http://127.0.0.1:8188",
-      "workflow": "workflows/head_img2img_api.json",
-      "node_map": {
-        "load_image": "1",
-        "positive": "6",
-        "negative": "7",
-        "sampler": "3",
-        "save": "8",
-        "output_node": "8"
-      },
       "negative_prompt": "shoulders, clothes, base, extra face, text, watermark, border, background, deformed face, changed identity, jpeg artifacts",
-      "denoise": 0.5,
       "seed": -1,
       "alpha_mode": "local",
-      "timeout_seconds": 300,
-      "poll_interval_seconds": 0.6,
-      "supports": ["local_gpu", "no_api_key", "debug"]
+      "timeout_seconds": 600,
+      "poll_interval_seconds": 0.8,
+      "remote": {
+        "transport": "tailscale",
+        "max_upload_mb": 8,
+        "expected_rtt_ms": 120,
+        "note": "ComfyUI 只监听 127.0.0.1 与 Tailscale IP；绝不使用 tailscale funnel 或路由器端口转发"
+      },
+      "supports": ["local_gpu", "no_api_key", "debug", "tailscale"],
+      "profiles": {
+        "img2img_skeleton": {
+          "workflow": "workflows/head_img2img_api.json",
+          "node_map": {
+            "load_image": "1",
+            "positive": "6",
+            "negative": "7",
+            "sampler": "3",
+            "save": "8",
+            "output_node": "8"
+          },
+          "denoise": 0.5
+        },
+        "qwen_image_edit_2511": {
+          "workflow": "workflows/qwen_image_edit_api.json",
+          "denoise": null,
+          "injections": [
+            { "node_id": "REPLACE_LOAD_IMAGE_ID", "field": "image", "source": "uploaded_identity" },
+            { "node_id": "REPLACE_STYLE_IMAGE_ID", "field": "image", "source": "uploaded_style", "optional": true },
+            { "node_id": "REPLACE_INSTRUCTION_ID", "field": "text", "source": "prompt" },
+            { "node_id": "REPLACE_SEED_ID", "field": "seed", "source": "seed", "optional": true }
+          ],
+          "note": "先由 ComfyUI 官方 Qwen-Image-Edit 模板 Export (API) 保存到 workflow 指定路径，再把实际节点 ID 替换 injections 里的占位符。指令编辑模型不使用 denoise。"
+        }
+      }
     }
   }
 }

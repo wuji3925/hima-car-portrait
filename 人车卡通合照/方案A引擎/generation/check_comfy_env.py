@@ -23,6 +23,7 @@ ENGINE = Path(__file__).resolve().parent.parent
 if str(ENGINE) not in sys.path:
     sys.path.insert(0, str(ENGINE))
 
+from generation import registry  # noqa: E402
 from generation.paths import GENERATION  # noqa: E402
 
 EXPECTED_NODE_TYPES = {
@@ -63,7 +64,10 @@ def run(base: str) -> dict:
         report["next_steps"].append("先启动 ComfyUI（--listen 127.0.0.1 --port 8188），检查 COMFYUI_BASE_URL")
         return report
 
-    cfg = json.loads((GENERATION / "config.json").read_text(encoding="utf-8"))["providers"]["comfyui"]
+    raw = json.loads((GENERATION / "config.json").read_text(encoding="utf-8"))["providers"]["comfyui"]
+    cfg = registry.get_provider("comfyui").cfg  # 已合并 active_profile
+    report["active_profile"] = raw.get("active_profile")
+    report["available_profiles"] = sorted(raw.get("profiles", {}))
     wf_path = GENERATION / cfg.get("workflow", "workflows/head_img2img_api.json")
     if not wf_path.exists():
         report["problems"].append(f"工作流模板不存在：{wf_path}")
@@ -71,6 +75,7 @@ def run(base: str) -> dict:
     graph = json.loads(wf_path.read_text(encoding="utf-8"))
     report["workflow"] = str(wf_path.relative_to(ENGINE))
     report["node_map"] = cfg.get("node_map", {})
+    report["injections"] = registry.get_provider("comfyui")._injections()
 
     classes = sorted({str(n.get("class_type")) for n in graph.values() if isinstance(n, dict)})
     for cls in classes:
@@ -100,18 +105,27 @@ def run(base: str) -> dict:
     except Exception as exc:
         report["checkpoint"] = {"error": f"{type(exc).__name__}: {exc}"}
 
-    # node_map 指向的节点 ID 与类型
-    for key, nid in (cfg.get("node_map", {}) or {}).items():
-        nid = str(nid)
+    # injections / 旧 node_map 指向的节点 ID 是否存在
+    valid_sources = {"uploaded_identity", "uploaded_style", "prompt",
+                     "negative_prompt", "seed", "denoise", "filename_prefix"}
+    for inj in registry.get_provider("comfyui")._injections():
+        nid = str(inj["node_id"])
         node = graph.get(nid)
         actual = node.get("class_type") if isinstance(node, dict) else None
-        expected = EXPECTED_NODE_TYPES.get(key, set())
-        ok = node is not None and (not expected or actual in expected)
-        report["node_checks"].append({"node_map_key": key, "node_id": nid,
+        source_ok = inj["source"] in valid_sources
+        node_ok = node is not None
+        optional = bool(inj.get("optional"))
+        ok = source_ok and (node_ok or optional)
+        report["node_checks"].append({"injection": inj, "node_id": nid,
                                       "class_type": actual, "ok": ok})
-        if not ok:
+        if not source_ok:
+            report["problems"].append(f"injections 的 source={inj['source']!r} 不在允许值内")
+        elif not node_ok and not optional:
             report["problems"].append(
-                f"node_map.{key}={nid} 不存在或类型不符（期望 {sorted(expected) or '任意'}，实际 {actual}）")
+                f"injections 节点 {nid}.{inj['field']} 不存在；"
+                "请按 Export(API) 的实际节点 ID 替换占位符")
+        elif not node_ok:
+            report["next_steps"].append(f"可选注入 {nid} 节点不存在，运行时会跳过")
 
     report["ok"] = not report["problems"]
     report["next_steps"] = (
