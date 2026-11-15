@@ -5,6 +5,9 @@
 
 日期：2026-11-15 · 分支：`feat/plan-a-engine` · 提交基线：`a02d4bb`
 
+**协同面板（跨端唯一事实来源）**：[Tailscale × ComfyUI 跨端链路打通 · 协同任务板](https://wcnmi1hwg5td.feishu.cn/docx/HI6pdt11boeKp8xlDMtcFOZknLc)
+→ 见文末「卡通头生成线接入」一节，那里是给 Windows 端逐条可执行的清单与回填模板。本文与面板冲突时以面板的实测回填为准。
+
 ---
 
 ## 1. 项目一句话
@@ -87,6 +90,12 @@ COMFYUI_BASE_URL=http://127.0.0.1:8188 \
 Apache-2.0 可商用、原生中文指令、最多 3 张参考图、2511 版改进角色一致性，
 还能把正面自拍转成与模板一致的侧转朝向。按 §11 安装三个权重文件 + 4-step Lightning LoRA，
 从 ComfyUI 官方 **Workflow → Browse Templates → Qwen-Image-Edit** 起手。
+
+> **调试机实测环境（已确认，别再猜）：** RTX 4060 Ti **8GB**，ComfyUI Desktop **0.45.3**，tailnet `100.75.128.77`，共享模型目录 `D:/Comfy-Desktop/ComfyUI-Shared/models/`（models 复数）。
+> 8GB 低于 12GB 下限，只能走 **Q4_K_M GGUF + 4-step Lightning LoRA + `--lowvram`**，约 90–180s/张。
+> 这批只用于出评审样张，**不要**在本机做 10 套 × 多人的批量回归（批量留给云端 API）。
+> 另：该机现有 `qwen3vl_8b_int8_convrot` 编码器与 `qwen_image_2.1_vae_bf16` **不能复用**——编码器必须与扩散模型同族，混用会在 KSampler 报 `normalized_shape` 不匹配；必须换成 qwen2.5-vl-7b-fp8 + qwen_image_vae。
+> 该机现有 `qwen_image_2.1` 是 txt2img 基座且为 Qwen Research License（非商用），**不要**拿它跑人像；它继续服务纯车景裂变素材那条线。
 
 **不要**把 InstantID / PuLID / FLUX.1 Kontext 当上线方案：
 InsightFace antelopev2 与 FLUX dev 都是非商用许可，品牌投放有硬伤（仅可作低显存链路验证）。

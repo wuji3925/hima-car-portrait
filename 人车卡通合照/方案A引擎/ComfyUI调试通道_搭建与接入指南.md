@@ -268,9 +268,15 @@ PASS   comfyui      输出可拼接 / 车型 QA PASS / 0 差异像素
 | 4-step Lightning LoRA | `models/loras/` | 16 GB 卡强烈建议，否则 40 steps + CFG 会爆显存/极慢 |
 | `ComfyUI-GGUF`（若用 GGUF） | `custom_nodes/` | `git clone https://github.com/city96/ComfyUI-GGUF` |
 
-显存分档：12 GB → Q4_0 GGUF（≈11.9 GB，下限）；**16 GB → Q4_K_M（≈13.2 GB，甜点，配 Lightning LoRA 约 27 s/张）**；
+显存分档：**8 GB → 低于下限，只能 Q4_K_M + `--lowvram` + Lightning LoRA，约 90–180 s/张，
+仅够样张评审**；12 GB → Q4_0 GGUF（≈11.9 GB，下限）；**16 GB → Q4_K_M（≈13.2 GB，甜点，配 Lightning LoRA 约 27 s/张）**；
 24 GB → FP8（≈20.5 GB）或 Q8_0；40 GB+ → BF16。系统内存建议 ≥32 GB。
 ComfyUI 里走 **Workflow → Browse Templates → Qwen-Image-Edit** 起手。
+
+> 已确认的调试机：RTX 4060 Ti **8 GB** + ComfyUI Desktop 0.45.3，共享模型目录
+> `D:/Comfy-Desktop/ComfyUI-Shared/models/`。该机原有 `qwen3vl_8b_int8_convrot` 与
+> `qwen_image_2.1_vae_bf16` **不能复用**（编码器须与扩散模型同族）；原有 `qwen_image_2.1`
+> 是 txt2img 基座 + Qwen Research License，只服务纯车景素材线，不进人像线。
 
 ### 接入本项目（配置驱动，不改代码）
 

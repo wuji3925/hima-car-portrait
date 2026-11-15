@@ -18,6 +18,7 @@
       "license_note": "注意别与 Qwen-Image-2.1 混淆：后者是 Qwen Research License，仅限研究评估，非商用。",
       "size": "20B MMDiT + Qwen2.5-VL 7B 文本编码器",
       "vram": {
+        "8GB": "低于下限。Q4_K_M GGUF ≈ 13.2GB 配 --lowvram，约 90–180s/张；仅够样张评审，不能做批量",
         "12GB": "Q4_0 GGUF ≈ 11.9GB，可用下限",
         "16GB": "Q4_K_M GGUF ≈ 13.2GB（甜点），配 4-step Lightning LoRA 约 27s/张",
         "24GB": "FP8 ≈ 20.5GB 或 Q8_0 GGUF ≈ 21.8GB，接近满血",
@@ -31,6 +32,16 @@
       ],
       "comfyui_support": "原生支持（v0.3.51+），Workflow → Browse Templates → Qwen-Image-Edit，无需自定义节点；GGUF 需 ComfyUI-GGUF",
       "capabilities": ["中文/英文指令编辑", "最多 3 张参考图", "2511 改进角色一致性与图像漂移", "内置部分社区 LoRA 能力", "可改朝向/光照/画风"],
+      "debug_host": {
+        "gpu": "NVIDIA GeForce RTX 4060 Ti 8GB（Windows 调试机，ComfyUI Desktop 0.45.3）",
+        "tailnet": "100.75.128.77",
+        "verdict": "8GB 低于 12GB 下限：只能做样张评审，不能替代批量生产。用 Q4_K_M + 4-step Lightning LoRA + --lowvram，预计 90–180s/张",
+        "incompatible_existing": [
+          "qwen3vl_8b_int8_convrot —— 文本编码器必须与扩散模型同族，混用会在 KSampler 报 normalized_shape 不匹配",
+          "qwen_image_2.1_vae_bf16 —— 需换 qwen_image_vae"
+        ],
+        "existing_models_reusable": "qwen_image_2.1 系列仍用于纯车景裂变素材（txt2img），不进本线"
+      },
       "why_recommended": [
         "Apache-2.0，是本次唯一没有商用许可硬伤的强力方案",
         "中文三段式提示词可直接注入，不必翻译成英文再调",
