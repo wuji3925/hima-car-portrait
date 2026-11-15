@@ -198,12 +198,18 @@ class ComfyUIProvider(HeadGenerator):
         photo = hp.decode_photo(req.photo_bytes)
         rgb = np.asarray(photo)
         face = hp.detect_face(rgb, req.metadata.get("manual_box"))
-        box = hp.expand_head_box(face, photo.width, photo.height)
+        # AI 路径用紧框：头部必须占满送进模型的裁图，否则模型会把整张半身照当输入，
+        # 输出的头部比例对不上模板，肩膀也会混进 alpha。
+        box = hp.expand_head_box(face, photo.width, photo.height,
+                                 widen=0.35, above=0.65, below=0.45)
         x, y, w, h = box
         crop = rgb[y:y + h, x:x + w].copy()
         alpha, fallback = hp.grabcut_alpha(
             crop, (face[0] - x, face[1] - y, face[2], face[3]))
-        flat = Image.new("RGB", (w, h), (245, 242, 238))
+        # 只留短颈：领口一起被抠进来会把包围盒拉长，归一化时整颗头被压小
+        alpha = hp.trim_neck(alpha, (face[0] - x, face[1] - y, face[2], face[3]))
+        # 纯白底：给模型一个明确的「无背景」信号，避免它续画领口与衣服
+        flat = Image.new("RGB", (w, h), (255, 255, 255))
         flat.paste(Image.fromarray(crop), mask=Image.fromarray(alpha))
         buf = io.BytesIO()
         flat.save(buf, "PNG")
@@ -229,18 +235,39 @@ class ComfyUIProvider(HeadGenerator):
         styled = self._fetch_image(entry)
 
         mode = self.cfg.get("alpha_mode", "local")
+        import head_pipeline as hp
+        face_source = "crop"
+        alpha_source = "photo_crop"
         if mode == "local":
-            # 扩散模型只改纹理；几何与 alpha 来自本地，四角必然透明。
+            # 指令编辑会漂移取景并把头转向，原图掩膜不再贴合 → 优先从成品重新抠
             alpha_px = (int(alpha.shape[1]), int(alpha.shape[0]))
             if styled.size != alpha_px:
                 styled = styled.resize(alpha_px, Image.Resampling.LANCZOS)
+            a2, ok = hp.matte_from_white(np.asarray(styled.convert("RGB")))
+            if ok:
+                alpha = a2
+                alpha_source = "styled_matte"
+            # 在成品上重新找人脸，避免沿用原裁图坐标导致头部偏小/偏位
+            f2 = None
+            try:
+                f2 = hp.detect_face(np.asarray(styled.convert("RGB")), None)
+                if f2 and f2[2] >= 24:
+                    center = ((f2[0] + f2[2] / 2) / max(1, styled.width),
+                              (f2[1] + f2[3] / 2) / max(1, styled.height))
+                    face_w = float(f2[2])
+                    face_source = "styled"
+            except Exception:
+                f2 = None
+            # 成品常会连白衬衫领一起画出来：按成品人脸把下沿裁到短颈
+            if alpha_source == "styled_matte" and f2 and f2[2] >= 24:
+                alpha = hp.trim_neck(alpha, f2, 0.35)
             styled.putalpha(Image.fromarray(alpha, "L"))
-            alignment = "face-anchor (0.58, 0.52)"
+            alignment = "bbox-fit to (0.50, bottom)"
         else:
-            alignment = "comfy RGBA + face-anchor (0.58, 0.52)"
-        import head_pipeline as hp
+            alignment = "comfy RGBA + bbox-fit"
         head = hp.normalize_head(styled, req.metadata["target_size"],
-                                 src_face_center=center, src_face_width=face_w)
+                                 src_face_center=center, src_face_width=face_w,
+                                 dst_bbox_center_x=req.metadata.get("head_anchor_x"))
         return RawGeneration(
             image=head, provider=self.name,
             model=str(self.cfg.get("workflow", "comfy-workflow")),
@@ -256,5 +283,7 @@ class ComfyUIProvider(HeadGenerator):
                 "segmentation_fallback": seg_fallback,
                 "crop_size": list(crop_size),
                 "output_size": list(styled.size),
+                "face_source": face_source,
+                "alpha_source": alpha_source,
             },
         )

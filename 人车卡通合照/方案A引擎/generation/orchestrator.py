@@ -33,30 +33,48 @@ def _file_data_url(path) -> str:
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
+def style_reference_enabled() -> bool:
+    """是否把「该套穿搭示例头部」作为画风参考图送进模型。
+
+    默认关闭：实测示例头部会把自带的眼镜、卷发、脸型一起搬到用户脸上，
+    而且显式文字禁令压不住（详细对照见 look_specs 与 HANDOFF）。
+    """
+    cfg = registry.load_config()
+    return str(cfg.get("style_reference", "off")).lower() in ("on", "true", "1", "auto")
+
+
 def build_request(photo_bytes: bytes, look_id: str, *, attempt: int = 1,
                   manual_box=None, extra_parameters: dict | None = None,
                   prompt: str | None = None, prompt_hash: str | None = None) -> GenerationRequest:
     spec = specs.get_spec(look_id)
+    use_style = style_reference_enabled()
     if prompt is None or prompt_hash is None:
-        prompt, prompt_hash = specs.assemble_prompt(spec)
+        prompt, prompt_hash = specs.assemble_prompt(spec, with_style_ref=use_style)
     style_path = specs.style_reference_path(spec)
-    refs = [
-        ReferenceImage(_photo_data_url(photo_bytes), "identity", "user_upload"),
-        ReferenceImage(_file_data_url(style_path), "style_pose",
-                       str(style_path.name)),
-    ]
+    refs = [ReferenceImage(_photo_data_url(photo_bytes), "identity", "user_upload")]
+    if use_style:
+        refs.append(ReferenceImage(_file_data_url(style_path), "style_pose",
+                                   str(style_path.name)))
+    metadata = {
+        "target_size": specs.target_size(spec),
+        "manual_box": manual_box,
+        "look_name": spec["name"],
+        "spec_reviewed": bool(spec.get("reviewed")),
+    }
+    # 横向锚点逐套不同（M1 偏右、F1 偏左），从该套示例头部量出来给 Provider 用
+    try:
+        import head_pipeline as hp
+        metadata["head_anchor_x"] = hp.reference_head_geometry(style_path)["x_center"]
+    except Exception:
+        metadata["head_anchor_x"] = None
+    if use_style:
+        metadata["style_reference_path"] = str(style_path)
     return GenerationRequest(
         prompt=prompt, prompt_hash=prompt_hash, references=refs,
         photo_bytes=photo_bytes, look_id=look_id,
         spec_version=specs.spec_version(), output=specs.default_output(),
         parameters=dict(extra_parameters or {}), attempt=attempt,
-        metadata={
-            "target_size": specs.target_size(spec),
-            "style_reference_path": str(style_path),
-            "manual_box": manual_box,
-            "look_name": spec["name"],
-            "spec_reviewed": bool(spec.get("reviewed")),
-        },
+        metadata=metadata,
     )
 
 
@@ -117,7 +135,7 @@ def generate_head(photo_bytes: bytes, look_id: str, *,
                   manual_box: list[float] | None = None,
                   extra_parameters: dict[str, Any] | None = None) -> HeadAsset:
     spec = specs.get_spec(look_id)
-    prompt, prompt_hash = specs.assemble_prompt(spec)
+    prompt, prompt_hash = specs.assemble_prompt(spec, with_style_ref=style_reference_enabled())
     chain = ([{"provider": provider_override, "max_attempts": 1}]
              if provider_override else registry.chain())
     failures: list[dict] = []

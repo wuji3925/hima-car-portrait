@@ -102,15 +102,23 @@ def detect_face(rgb: np.ndarray, manual_box: list[float] | None = None) -> tuple
     return ((w - bw) // 2, int(h * 0.20), bw, bh)
 
 
-def expand_head_box(face, width: int, height: int) -> tuple[int, int, int, int]:
-    """由人脸框外扩出含头发、耳朵与颈部的头部区域。"""
+def expand_head_box(face, width: int, height: int,
+                    widen: float = 0.40, above: float = 0.80,
+                    below: float = 1.20) -> tuple[int, int, int, int]:
+    """由人脸框外扩出含头发、耳朵与颈部的头部区域。
+
+    默认值是「宽裕外扩」：保证头发、下巴和一段脖子都在裁剪框内。
+    人脸框若来自中心兜底（偏上且偏扁），向下外扩不足会直接切掉下半张脸。
+
+    AI 生成路径请传紧框（widen≈0.35, above≈0.65, below≈0.45）：
+    送进扩散模型的裁图必须让头部占满画面，否则模型会把「半身像」当输入，
+    输出的头部比例与模板对不上；同时框太大也会把肩膀带进 alpha。
+    """
     x, y, w, h = face
-    # 宽裕外扩：保证头发、下巴和一段脖子都在裁剪框内。
-    # 人脸框若来自中心兜底（偏上且偏扁），向下外扩不足会直接切掉下半张脸。
-    left = int(x - 0.40 * w)
-    right = int(x + w + 0.40 * w)
-    top = int(y - 0.80 * h)
-    bottom = int(y + h + 1.20 * h)
+    left = int(x - widen * w)
+    right = int(x + w + widen * w)
+    top = int(y - above * h)
+    bottom = int(y + h + below * h)
     left, top = max(0, left), max(0, top)
     right, bottom = min(width, right), min(height, bottom)
     return (left, top, max(32, right - left), max(32, bottom - top))
@@ -224,6 +232,92 @@ def match_tone(rgb: np.ndarray, alpha: np.ndarray, reference: Image.Image | None
     return out.astype(np.uint8)
 
 
+def trim_neck(alpha: np.ndarray, face_in_crop, neck_ratio: float = 0.28) -> np.ndarray:
+    """把抠图下沿裁到「下巴以下一小段脖子」。
+
+    GrabCut 常把脖子连同领口一起判为前景；包围盒因此被拉长，
+    归一化时按高度贴合画布就会把整颗头压小。示例头部素材只保留短颈，
+    这里用同一条几何规则对齐：下巴以下留 neck_ratio 个脸高。
+    """
+    if not face_in_crop:
+        return alpha
+    fx, fy, fw, fh = face_in_crop
+    cut = int(fy + fh + max(0.0, neck_ratio) * fh)
+    if cut <= 0 or cut >= alpha.shape[0]:
+        return alpha
+    out = alpha.copy()
+    out[cut:, :] = 0
+    return out
+
+
+def matte_from_white(rgb: np.ndarray, sat_min: float = 0.12,
+                     val_max: float = 200.0) -> tuple[np.ndarray | None, bool]:
+    """从「纯白背景」的成品图重新抠出 alpha。
+
+    为什么不能沿用原照片的 alpha：指令编辑会把头转向约 35°，下颌线、发梢、
+    颈部轮廓全部位移，原照片的掩膜贴到新头上必然露出白底（实测在下巴左下方
+    出现白色块）。所以 alpha 必须由**成品**重新求。
+
+    判据用「饱和度 or 明度」而不是单纯的接近白：模型常在原下颌位置留一层
+    浅灰残影，灰度值够高但饱和度极低，只按亮度判定会被当成前景留下白边。
+
+    返回 (alpha, ok)。ok=False 时调用方应回退到原图掩膜。
+    """
+    if rgb.ndim != 3 or rgb.shape[2] < 3:
+        return None, False
+    base = rgb[:, :, :3].astype(np.float32)
+    mx = base.max(axis=2)
+    mn = base.min(axis=2)
+    sat = np.where(mx > 1e-3, (mx - mn) / np.maximum(mx, 1e-3), 0.0)
+    content = (sat > sat_min) | (mx < val_max)
+    m = content.astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m, 8)
+    if n <= 1:
+        return None, False
+    idx = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    keep = (lab == idx).astype(np.uint8)
+    # 填内部空洞（皮肤高光、牙齿等可能被判成背景）
+    h, w = keep.shape
+    ff = keep.copy()
+    pad = np.zeros((h + 2, w + 2), np.uint8)
+    cv2.floodFill(ff, pad, (0, 0), 1)
+    holes = (ff == 0).astype(np.uint8)
+    keep = np.clip(keep + holes, 0, 1).astype(np.uint8)
+    keep = cv2.morphologyEx(keep, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    alpha = cv2.GaussianBlur((keep * 255).astype(np.uint8), (0, 0), 0.9)
+    cov = float((alpha > 200).mean())
+    if cov < 0.05 or cov > 0.97:
+        return None, False
+    return alpha, True
+
+
+def reference_head_geometry(path) -> dict:
+    """量出「示例头部」素材的几何锚点，用来对齐 AI 头。
+
+    实测各套穿搭的示例头部并不都居中：M1 的不透明区中心在画布 65% 处，
+    F1 在 26% 处（镜像站位）。若 AI 头一律居中贴，脖子就和身体错位。
+    所以横向锚点必须逐套从参考素材读，而不是写死。
+    """
+    from functools import lru_cache
+
+    @lru_cache(maxsize=64)
+    def _measure(p: str) -> tuple[float, float, float]:
+        im = Image.open(p)
+        a = np.asarray(im.convert("RGBA").getchannel("A"))
+        m = a > 200
+        if not m.any():
+            return 0.5, 1.0, 1.0
+        ys, xs = np.where(m)
+        w, h = im.size
+        return (float((xs.min() + xs.max() + 1) / 2 / w),
+                float((ys.max() + 1 - ys.min()) / h),
+                float((xs.max() + 1 - xs.min()) / w))
+
+    xc, hr, wr = _measure(str(path))
+    return {"x_center": xc, "height_ratio": hr, "width_ratio": wr}
+
+
 def normalize_head(
     rgba: Image.Image,
     target: tuple[int, int],
@@ -231,15 +325,36 @@ def normalize_head(
     src_face_width: float | None = None,
     dst_face_center: tuple[float, float] = (0.58, 0.52),
     dst_face_width_ratio: float = 0.42,
+    dst_bbox_center_x: float | None = None,
 ) -> Image.Image:
-    """按「人脸锚点」对齐到模板头部框，而不是简单底部对齐。
+    """按「透明包围盒」对齐到模板头部框，人脸锚点只用于兜底。
 
-    模板头部（V4 示例头部）是侧转 35°、脸部中心偏右约 58%/52% 的完整头。
-    正面自拍若只做底部对齐 + 水平居中，脸会落在错误位置并且下巴被领口线切掉。
-    这里以人脸中心为锚、以脸宽为尺度，把输入头部映射进模板坐标系。
+    模板头部（V4 示例头部，817×383）的几何特征：头顶贴画布上沿、颈部断口贴画布下沿
+    （下沿即领口接合线），水平居中。所以对齐的正确基准是**不透明区域的包围盒**，
+    而不是整张裁图——裁图里的透明留白会把缩放上限压小，导致头部整体偏小、
+    在身体上「顶不住领口」。
+
+    src_face_center / src_face_width 仍然保留：没有 alpha 包围盒时用它兜底。
     """
     tw, th = target
     im = rgba.copy()
+    bbox = im.getchannel("A").getbbox()
+    if bbox and (bbox[2] - bbox[0]) > 8 and (bbox[3] - bbox[1]) > 8:
+        im = im.crop(bbox)
+        bw, bh = im.size
+        # 高度贴满画布（与示例头一致）；宽度超了就按宽度收，避免左右被裁
+        scale = th / bh
+        if bw * scale > tw:
+            scale = tw / bw
+        im = im.resize((max(1, round(bw * scale)), max(1, round(bh * scale))),
+                       Image.Resampling.LANCZOS)
+        out = Image.new("RGBA", target, (0, 0, 0, 0))
+        # 底边对齐领口线；横向按该套穿搭参考素材的锚点（默认居中）
+        cx = tw * 0.5 if dst_bbox_center_x is None else tw * dst_bbox_center_x
+        out.alpha_composite(im, (round(cx - im.width / 2), th - im.height))
+        return out
+
+    # 兜底：没有人脸也没有包围盒时，按人脸锚点等比放置
     if src_face_center and src_face_width and src_face_width > 8:
         scale = min((tw * dst_face_width_ratio) / src_face_width,
                     th * 1.05 / max(1, im.height))

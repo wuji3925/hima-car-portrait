@@ -43,18 +43,25 @@ def default_output() -> dict:
     return dict(load_specs()["defaults"]["output"])
 
 
-def assemble_prompt(spec: dict) -> tuple[str, str]:
-    """把共享骨架 + 该套穿搭专属片段组装成完整提示词，并返回内容哈希。"""
+def assemble_prompt(spec: dict, *, with_style_ref: bool = False) -> tuple[str, str]:
+    """把共享骨架 + 该套穿搭专属片段组装成完整提示词，并返回内容哈希。
+
+    with_style_ref=False（默认）时不带示例头部：实测把「图二」作为画风参照会让模型
+    连同图二的眼镜、卷发、脸型一起搬过来，而且文字禁令压不住（2026-11-15 对照实验）。
+    需要复现旧的带参考图路径时显式传 True。
+    """
     sh = shared()
     extras = "；".join(spec.get("identity_extras", [])) or "保留原图中所有可见的个人配件"
     prompt = sh["prompt_template"].format(
         identity=sh["identity_rules"],
         extras=extras,
         style=sh["style"],
-        template_pose=sh["template_pose"],
+        template_pose=sh["template_pose"] if with_style_ref else sh.get(
+            "template_pose_solo", sh["template_pose"]),
         pose=spec["head_direction"].strip().rstrip("。；;"),
         expression=spec["expression"].strip().rstrip("。；;"),
         forbidden=sh["forbidden_rules"],
+        style_ref_clause=sh.get("style_ref_clause", "") if with_style_ref else "",
     )
     return prompt, hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 

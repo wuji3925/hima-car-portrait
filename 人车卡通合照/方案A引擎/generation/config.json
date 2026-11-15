@@ -1,8 +1,14 @@
 {
   "schema_version": "1.0",
   "chain": [
-    { "provider": "dashscope", "max_attempts": 2 },
-    { "provider": "volcengine", "max_attempts": 1 }
+    {
+      "provider": "dashscope",
+      "max_attempts": 2
+    },
+    {
+      "provider": "volcengine",
+      "max_attempts": 1
+    }
   ],
   "fallback_provider": "npr",
   "timeout_seconds": 220,
@@ -16,14 +22,26 @@
       "kind": "http_json",
       "version": "1.0",
       "endpoint": "https://${workspace}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
-      "endpoint_vars": { "workspace": "DASHSCOPE_WORKSPACE_ID" },
+      "endpoint_vars": {
+        "workspace": "DASHSCOPE_WORKSPACE_ID"
+      },
       "auth_env": "DASHSCOPE_API_KEY",
       "model": "qwen-image-2.1-pro",
       "content_mode": "messages",
       "payload_template": "{\"model\":\"${model}\",\"input\":{\"messages\":[{\"role\":\"user\",\"content\":${content}}]},\"parameters\":${parameters}}",
-      "parameters": { "n": 1, "size": "1024*1024", "watermark": false },
-      "response": { "kind": "content_image", "path": "output.choices.0.message.content" },
-      "supports": ["multi_reference", "transparent_output"]
+      "parameters": {
+        "n": 1,
+        "size": "1024*1024",
+        "watermark": false
+      },
+      "response": {
+        "kind": "content_image",
+        "path": "output.choices.0.message.content"
+      },
+      "supports": [
+        "multi_reference",
+        "transparent_output"
+      ]
     },
     "volcengine": {
       "kind": "http_json",
@@ -35,30 +53,41 @@
       "content_mode": "image_list",
       "payload_template": "{\"model\":\"${model}\",\"prompt\":${prompt_json},\"image\":${images},\"size\":\"2K\",\"output_format\":\"png\",\"response_format\":\"url\",\"watermark\":false}",
       "parameters": {},
-      "response": { "kind": "url", "path": "data.0.url" },
-      "supports": ["multi_reference"]
+      "response": {
+        "kind": "url",
+        "path": "data.0.url"
+      },
+      "supports": [
+        "multi_reference"
+      ]
     },
     "npr": {
       "kind": "local_npr",
       "version": "1.0",
-      "supports": ["offline", "identity_exact"],
+      "supports": [
+        "offline",
+        "identity_exact"
+      ],
       "synthetic": false
     },
     "mock": {
       "kind": "fixture",
       "version": "1.0",
-      "supports": ["offline", "test_only"],
+      "supports": [
+        "offline",
+        "test_only"
+      ],
       "synthetic": true,
       "fixture": "车模穿搭与站位_V4/试装用头部/M1_商务西装.png"
     },
     "comfyui": {
       "kind": "comfy",
       "version": "1.0",
-      "active_profile": "img2img_skeleton",
+      "active_profile": "qwen_image_edit_2511",
       "base_url_env": "COMFYUI_BASE_URL",
       "base_url_default": "http://127.0.0.1:8188",
-      "negative_prompt": "shoulders, clothes, base, extra face, text, watermark, border, background, deformed face, changed identity, jpeg artifacts",
-      "seed": -1,
+      "negative_prompt": "glasses, eyewear, car, vehicle, hand, finger, arm, body, shoulders, clothes, collar, shirt, base, extra face, child, kid, chubby cheeks, big eyes, text, watermark, border, background, deformed face, changed identity, jpeg artifacts",
+      "seed": 123456789,
       "alpha_mode": "local",
       "timeout_seconds": 600,
       "poll_interval_seconds": 0.8,
@@ -68,7 +97,12 @@
         "expected_rtt_ms": 120,
         "note": "ComfyUI 只监听 127.0.0.1 与 Tailscale IP；绝不使用 tailscale funnel 或路由器端口转发"
       },
-      "supports": ["local_gpu", "no_api_key", "debug", "tailscale"],
+      "supports": [
+        "local_gpu",
+        "no_api_key",
+        "debug",
+        "tailscale"
+      ],
       "profiles": {
         "img2img_skeleton": {
           "workflow": "workflows/head_img2img_api.json",
@@ -86,14 +120,28 @@
           "workflow": "workflows/qwen_image_edit_api.json",
           "denoise": null,
           "injections": [
-            { "node_id": "REPLACE_LOAD_IMAGE_ID", "field": "image", "source": "uploaded_identity" },
-            { "node_id": "REPLACE_STYLE_IMAGE_ID", "field": "image", "source": "uploaded_style", "optional": true },
-            { "node_id": "REPLACE_INSTRUCTION_ID", "field": "text", "source": "prompt" },
-            { "node_id": "REPLACE_SEED_ID", "field": "seed", "source": "seed", "optional": true }
+            {
+              "node_id": "1",
+              "field": "image",
+              "source": "uploaded_identity"
+            },
+            {
+              "node_id": "11",
+              "field": "prompt",
+              "source": "prompt"
+            },
+            {
+              "node_id": "13",
+              "field": "seed",
+              "source": "seed",
+              "optional": true
+            }
           ],
-          "note": "先由 ComfyUI 官方 Qwen-Image-Edit 模板 Export (API) 保存到 workflow 指定路径，再把实际节点 ID 替换 injections 里的占位符。指令编辑模型不使用 denoise。"
+          "note": "节点 ID 来自真实 /object_info：编辑节点的提示词字段是 prompt（不是 text）；FP8 文本编码器必须用 CLIPLoader，用 CLIPLoaderGGUF 会报 Mixing scaled FP8 with GGUF；默认不注入 uploaded_style（见 config.style_reference）"
         }
       }
     }
-  }
+  },
+  "style_reference": "off",
+  "style_reference_note": "实测示例头部会把自带眼镜/卷发/脸型搬到用户脸上，文字禁令无效；置 on 可复现旧行为"
 }
