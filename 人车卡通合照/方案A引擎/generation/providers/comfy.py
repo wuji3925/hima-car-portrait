@@ -206,8 +206,7 @@ class ComfyUIProvider(HeadGenerator):
         crop = rgb[y:y + h, x:x + w].copy()
         alpha, fallback = hp.grabcut_alpha(
             crop, (face[0] - x, face[1] - y, face[2], face[3]))
-        # 只留短颈：领口一起被抠进来会把包围盒拉长，归一化时整颗头被压小
-        alpha = hp.trim_neck(alpha, (face[0] - x, face[1] - y, face[2], face[3]))
+        # 输入图保留完整脖子：若在这里就切到下巴，模型会学着输出一个没有脖子的头
         # 纯白底：给模型一个明确的「无背景」信号，避免它续画领口与衣服
         flat = Image.new("RGB", (w, h), (255, 255, 255))
         flat.paste(Image.fromarray(crop), mask=Image.fromarray(alpha))
@@ -258,9 +257,9 @@ class ComfyUIProvider(HeadGenerator):
                     face_source = "styled"
             except Exception:
                 f2 = None
-            # 成品常会连白衬衫领一起画出来：按成品人脸把下沿裁到短颈
-            if alpha_source == "styled_matte" and f2 and f2[2] >= 24:
-                alpha = hp.trim_neck(alpha, f2, 0.35)
+            # 不要再横切脖子：compose 已按「领口接合线」把衣领盖到颈部，
+            # 提前横切只会让下巴在领口处露出一条硬直线，视觉上就是「拼接不上」。
+            # 颈部该留多长由提示词约束，交界处由模板领口线负责。
             styled.putalpha(Image.fromarray(alpha, "L"))
             alignment = "bbox-fit to (0.50, bottom)"
         else:
