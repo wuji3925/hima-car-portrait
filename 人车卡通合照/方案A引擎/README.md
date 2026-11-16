@@ -4,7 +4,8 @@
 （见 `../全系车辆固定构图_生成与接入方案_V0.2.md`）变成可运行、可验收的代码。
 
 - 设计决策、验收标准与已知缺口：[方案A_落地规范_V1.0.md](./方案A_落地规范_V1.0.md)
-- 只依赖 Pillow + numpy，不调用任何生图接口，不改动本仓库既有素材。
+- **最新现状（2026-11-16）**：真实跨机链路已跑通（Qwen-Image-Edit-2511 + ComfyUI + Tailscale），车型质检 PASS、差异像素 0；边境与下一步见仓库根 [项目现状.md](../../项目现状.md)。
+- 引擎核心只依赖 Pillow + numpy，不改动本仓库既有素材；AI 生图通过可替换的 `generation/` Provider 接入。
 
 ## 安装
 
@@ -54,7 +55,24 @@ cd 人车卡通合照/方案A引擎
 COMFYUI_BASE_URL=http://100.x.y.z:8188 ../../.venv/bin/python -m generation.check_remote_link
 COMFY_PROFILE=qwen_image_edit_2511 COMFYUI_BASE_URL=http://100.x.y.z:8188 \
   ../../.venv/bin/python -m generation.check_comfy_env
+
+# 10. 真机单张：授权照片 -> AI 卡通头（Qwen-Image-Edit-2511）
+cd 人车卡通合照/方案A引擎
+COMFYUI_BASE_URL=http://100.x.y.z:8188 ../../.venv/bin/python -c "
+import sys; sys.path.insert(0,'.')
+from generation import orchestrator
+a = orchestrator.generate_head(open('/path/to/authorized_photo.jpg','rb').read(),
+                               'M1', provider_override='comfyui')
+a.image.save('output/ai_head_M1.png')   # 透明头，真人素材仅留本地
+"
+../../.venv/bin/python $E --model maextro-v800 --color 星耀黑 --look M1 \
+  --background 茶卡盐湖 --head "$PWD/output/ai_head_M1.png" --allow-unreviewed \
+  --out "$PWD/output/poster_M1"
+# 真机可用默认 profile qwen_image_edit_2511；FP8 编码器必须走 CLIPLoader，
+# 编辑节点提示词字段是 prompt；style_reference 默认 off（见项目现状.md）
 ```
+
+> 真机实测要点（8GB 卡）：单张 59–86 秒；`--allow-unreviewed` 仅限本地 POC，星耀黑仍待审；样张不得当正式发布物料。
 
 常用参数：
 
