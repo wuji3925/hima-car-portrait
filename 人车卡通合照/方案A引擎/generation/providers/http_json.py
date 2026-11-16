@@ -16,6 +16,7 @@ import urllib.request
 from string import Template
 from urllib.parse import urlsplit
 
+import numpy as np
 from PIL import Image
 
 from ..contracts import (GenerationRequest, RawGeneration, TransportError,
@@ -137,11 +138,22 @@ class HttpJsonProvider(HeadGenerator):
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             raise TransportError(f"{self.name}: 请求失败 {type(exc).__name__}") from exc
         image = self._image_from_response(data)
+        alpha_source = "provider"
+        if image.getchannel("A").getextrema() == (255, 255):
+            # 仅对白底做本地抠图。其他不透明输出保留原样，由统一校验拒收。
+            rgb = np.asarray(image.convert("RGB"))
+            corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
+            if np.all(corners >= 240):
+                from head_pipeline import matte_from_white
+                alpha, ok = matte_from_white(rgb)
+                if ok:
+                    image.putalpha(Image.fromarray(alpha))
+                    alpha_source = "white_matte"
         latency = int((time.time() - started) * 1000)
         parts = urlsplit(endpoint)
         return RawGeneration(
             image=image, provider=self.name, model=self.cfg.get("model", ""),
             latency_ms=latency, response_ref=f"{parts.netloc}{parts.path}",
-            parameters={"content_mode": self.cfg.get("content_mode"),
+            parameters={"alpha_source": alpha_source, "content_mode": self.cfg.get("content_mode"),
                         "attempt": req.attempt},
         )

@@ -85,7 +85,8 @@ def _finish(raw, req: GenerationRequest, verdict: dict, spec: dict,
         head = raw.image
     else:
         import head_pipeline as hp
-        head = hp.normalize_head(raw.image, req.metadata["target_size"])
+        head = hp.normalize_head(raw.image, req.metadata["target_size"],
+                                 dst_bbox_center_x=req.metadata.get("head_anchor_x"))
 
     provenance = {
         "spec_version": req.spec_version,
@@ -98,6 +99,7 @@ def _finish(raw, req: GenerationRequest, verdict: dict, spec: dict,
         "provider_version": registry.load_config()["providers"][raw.provider].get("version", "1.0"),
         "model": raw.model,
         "response_ref": raw.response_ref,
+        "alpha_source": raw.parameters.get("alpha_source"),
         "attempt": attempt,
         "attempts_failed": len(failures),
         "degraded": degraded,
@@ -118,7 +120,7 @@ def _finish(raw, req: GenerationRequest, verdict: dict, spec: dict,
         "alignment": provenance["alignment"],
         "segmentation": raw.parameters.get("segmentation_fallback", None),
         "segmentation_note": (
-            "GrabCut + 人脸锚点" if raw.provider == "npr" else "由生图服务输出透明头部，本地不做二次抠图"
+            "GrabCut + 人脸锚点" if raw.provider == "npr" else "按服务输出和成品背景处理透明通道"
         ),
         "final_validation": {"ok": verdict["ok"], "reasons": verdict["reasons"],
                              **verdict["stats"]},
@@ -132,6 +134,7 @@ def _finish(raw, req: GenerationRequest, verdict: dict, spec: dict,
 
 def generate_head(photo_bytes: bytes, look_id: str, *,
                   provider_override: str | None = None,
+                  allow_fallback: bool = True,
                   manual_box: list[float] | None = None,
                   extra_parameters: dict[str, Any] | None = None) -> HeadAsset:
     spec = specs.get_spec(look_id)
@@ -172,10 +175,10 @@ def generate_head(photo_bytes: bytes, look_id: str, *,
         if asset:
             return asset
 
-    fallback = registry.fallback_name()
-    asset = try_provider(fallback, 1, True)
-    if asset:
-        return asset
+    if allow_fallback:
+        asset = try_provider(registry.fallback_name(), 1, True)
+        if asset:
+            return asset
     raise GenerationError("全部生成通道失败：" + "；".join(
         f"{f['provider']}:{f['error']}" for f in failures[-4:]))
 

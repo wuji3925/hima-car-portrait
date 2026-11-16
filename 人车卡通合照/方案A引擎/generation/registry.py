@@ -22,7 +22,9 @@ def get_provider(name: str):
     if not base:
         raise KeyError(f"config.json 中没有 Provider {name}")
     # active_profile 让「换模型/换工作流」只改一行配置，不改代码。
-    active = os.getenv("COMFY_PROFILE") or base.pop("active_profile", None)
+    active = base.pop("active_profile", None)
+    if base.get("kind") == "comfy":
+        active = os.getenv("COMFY_PROFILE") or active
     profiles = base.pop("profiles", {})
     if active:
         if active not in profiles:

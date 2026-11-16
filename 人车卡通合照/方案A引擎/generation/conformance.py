@@ -44,12 +44,12 @@ def fixture_photo() -> bytes:
 
 
 def prompt_hashes() -> dict:
-    _, digest = specs.assemble_prompt(specs.get_spec("M1"))
     all_digests = {}
     for lid in specs.load_specs()["looks"]:
-        _, d = specs.assemble_prompt(specs.get_spec(lid))
+        _, d = specs.assemble_prompt(
+            specs.get_spec(lid), with_style_ref=orchestrator.style_reference_enabled())
         all_digests[lid] = d
-    return {"M1": digest, "per_look": all_digests,
+    return {"M1": all_digests["M1"], "per_look": all_digests,
             "all_distinct": len(set(all_digests.values())) == len(all_digests)}
 
 
@@ -76,7 +76,7 @@ def run(offline_only: bool = False) -> dict:
             continue
         try:
             started = time.time()
-            asset = orchestrator.generate_head(photo, "M1", provider_override=name)
+            asset = orchestrator.generate_head(photo, "M1", provider_override=name, allow_fallback=False)
             head_ok = (asset.image.mode == "RGBA" and
                        tuple(asset.image.size) == specs.target_size(specs.get_spec("M1")))
             val_ok = bool(asset.diagnostics["final_validation"]["ok"])
