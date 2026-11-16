@@ -1,0 +1,147 @@
+{
+  "schema_version": "1.0",
+  "chain": [
+    {
+      "provider": "dashscope",
+      "max_attempts": 2
+    },
+    {
+      "provider": "volcengine",
+      "max_attempts": 1
+    }
+  ],
+  "fallback_provider": "npr",
+  "timeout_seconds": 220,
+  "notes": [
+    "新增生图 API：在 providers 里加一段 http_json 配置，并把它放进 chain，无需改动业务代码。",
+    "payload_template 用 ${...} 占位；content_mode 决定参考图如何组装进报文。",
+    "凭证只从环境变量读取，不写进仓库；缺凭证的 Provider 自动进入 SKIP，不阻塞降级链。"
+  ],
+  "providers": {
+    "dashscope": {
+      "kind": "http_json",
+      "version": "1.0",
+      "endpoint": "https://${workspace}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+      "endpoint_vars": {
+        "workspace": "DASHSCOPE_WORKSPACE_ID"
+      },
+      "auth_env": "DASHSCOPE_API_KEY",
+      "model": "qwen-image-2.1-pro",
+      "content_mode": "messages",
+      "payload_template": "{\"model\":\"${model}\",\"input\":{\"messages\":[{\"role\":\"user\",\"content\":${content}}]},\"parameters\":${parameters}}",
+      "parameters": {
+        "n": 1,
+        "size": "1024*1024",
+        "watermark": false
+      },
+      "response": {
+        "kind": "content_image",
+        "path": "output.choices.0.message.content"
+      },
+      "supports": [
+        "multi_reference",
+        "transparent_output"
+      ]
+    },
+    "volcengine": {
+      "kind": "http_json",
+      "version": "1.0",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/images/generations",
+      "endpoint_vars": {},
+      "auth_env": "ARK_API_KEY",
+      "model": "doubao-seedream-5-0-pro-260628",
+      "content_mode": "image_list",
+      "payload_template": "{\"model\":\"${model}\",\"prompt\":${prompt_json},\"image\":${images},\"size\":\"2K\",\"output_format\":\"png\",\"response_format\":\"url\",\"watermark\":false}",
+      "parameters": {},
+      "response": {
+        "kind": "url",
+        "path": "data.0.url"
+      },
+      "supports": [
+        "multi_reference"
+      ]
+    },
+    "npr": {
+      "kind": "local_npr",
+      "version": "1.0",
+      "supports": [
+        "offline",
+        "identity_exact"
+      ],
+      "synthetic": false
+    },
+    "mock": {
+      "kind": "fixture",
+      "version": "1.0",
+      "supports": [
+        "offline",
+        "test_only"
+      ],
+      "synthetic": true,
+      "fixture": "车模穿搭与站位_V4/试装用头部/M1_商务西装.png"
+    },
+    "comfyui": {
+      "kind": "comfy",
+      "version": "1.0",
+      "active_profile": "qwen_image_edit_2511",
+      "base_url_env": "COMFYUI_BASE_URL",
+      "base_url_default": "http://127.0.0.1:8188",
+      "negative_prompt": "car, vehicle, hand, finger, arm, body, shoulders, clothes, collar, shirt, base, extra face, child, kid, chubby cheeks, big eyes, text, watermark, border, background, deformed face, changed identity, jpeg artifacts",
+      "seed": 123456789,
+      "alpha_mode": "local",
+      "timeout_seconds": 600,
+      "poll_interval_seconds": 0.8,
+      "remote": {
+        "transport": "tailscale",
+        "max_upload_mb": 8,
+        "expected_rtt_ms": 120,
+        "note": "ComfyUI 只监听 127.0.0.1 与 Tailscale IP；绝不使用 tailscale funnel 或路由器端口转发"
+      },
+      "supports": [
+        "local_gpu",
+        "no_api_key",
+        "debug",
+        "tailscale"
+      ],
+      "profiles": {
+        "img2img_skeleton": {
+          "workflow": "workflows/head_img2img_api.json",
+          "node_map": {
+            "load_image": "1",
+            "positive": "6",
+            "negative": "7",
+            "sampler": "3",
+            "save": "8",
+            "output_node": "8"
+          },
+          "denoise": 0.5
+        },
+        "qwen_image_edit_2511": {
+          "workflow": "workflows/qwen_image_edit_api.json",
+          "denoise": null,
+          "injections": [
+            {
+              "node_id": "1",
+              "field": "image",
+              "source": "uploaded_identity"
+            },
+            {
+              "node_id": "11",
+              "field": "prompt",
+              "source": "prompt"
+            },
+            {
+              "node_id": "13",
+              "field": "seed",
+              "source": "seed",
+              "optional": true
+            }
+          ],
+          "note": "节点 ID 来自真实 /object_info：编辑节点的提示词字段是 prompt（不是 text）；FP8 文本编码器必须用 CLIPLoader，用 CLIPLoaderGGUF 会报 Mixing scaled FP8 with GGUF；默认不注入 uploaded_style（见 config.style_reference）"
+        }
+      }
+    }
+  },
+  "style_reference": "off",
+  "style_reference_note": "实测示例头部会把自带眼镜/卷发/脸型搬到用户脸上，文字禁令无效；置 on 可复现旧行为"
+}
