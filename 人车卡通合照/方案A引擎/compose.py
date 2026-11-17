@@ -176,6 +176,7 @@ def compose(
     look_id: str,
     background: str,
     head_override: Path | None = None,
+    person_override: Path | None = None,
     allow_unreviewed: bool = False,
     inject_fault: bool = False,
 ) -> ComposeResult:
@@ -276,7 +277,13 @@ def compose(
                  "purpose": "验证 QA 闸门能拒收被改动过的车层"}
 
     # ---- 人物层：唯一允许 AIGC 的区域 ----
-    if look["分层模式"] == "separate":
+    if person_override:
+        from generation.person import place_person
+        person, position = place_person(person_override, manifest, look_id, model_id)
+        person_alpha = _paste_alpha(canvas, person, position)
+        checks.append({"role": "generated_person", "path": str(person_override),
+                       "actual": _sha256(person_override), "expected": None, "ok": True})
+    elif look["分层模式"] == "separate":
         person_alpha = _paste_separate_person(
             canvas, manifest, look_id, fit, head_override
         )
@@ -299,6 +306,7 @@ def compose(
         "variant_status": variant["status"],
         "look": f"{look_id} {look['名称']}",
         "background": background,
+        "person_source": str(person_override) if person_override else None,
         "head_source": str(head_override) if head_override else "示例头部（非 AI 生成）",
         "canvas": [W, H],
         "vehicle_sha256": checks[0]["actual"],

@@ -1,361 +1,305 @@
-"""方案 A · 上线形态的移动端单页服务（原型）。
-
-设计对齐小红书小组件的约束：单页面状态切换、素材按需从服务端取、
-生成走异步任务 ID + 轮询、密钥只留服务端、结果可保存/复用。
-
-启动：
-  ./.venv/bin/python 人车卡通合照/方案A引擎/app/server.py --port 8790
-"""
+"""随机人车合照测试版。SQLite 单队列，私有任务目录，整人生成。"""
 from __future__ import annotations
 
 import argparse
 import base64
-import hashlib
 import io
 import json
 import os
+import re
+import secrets
+import sqlite3
 import sys
 import threading
 import time
 import traceback
 import uuid
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+
+from PIL import Image
 
 APP = Path(__file__).resolve().parent
 ENGINE = APP.parent
 sys.path.insert(0, str(ENGINE))
-
 import build_manifest as mf
-import compose as cp
+import compose
 import head_pipeline as hp
 import labeling
 import qa
+from generation import person
 
-RESULTS = APP / "results"
-HEADS = RESULTS / "heads"
-POSTERS = RESULTS / "posters"
-for d in (RESULTS, HEADS, POSTERS):
-    d.mkdir(parents=True, exist_ok=True)
-
+ROOT = APP / "results"
+ROOT.mkdir(exist_ok=True)
+DB = ROOT / "jobs.sqlite3"
 MANIFEST = mf.load_or_build()
-TASKS: dict[str, dict] = {}
-PHOTOS: dict[str, tuple[bytes, float]] = {}
-TASK_INDEX: dict[str, str] = {}
-LOCK = threading.Lock()
-TTL = 30 * 60
-
-STAGES = {
-    "queued": "已接收，等待处理",
-    "checking": "正在检查照片",
-    "cutting": "正在定位与裁剪头部",
-    "cartoonizing": "正在生成卡通头部",
-    "fitting": "正在对齐领口与色调",
-    "composing": "正在合成人车海报",
-    "qa": "正在校验车型一致性",
-    "done": "已完成",
-    "failed": "生成失败",
-}
+PHOTO_TTL = 1800
+RESULT_TTL = 86400
+WAKE = threading.Event()
+SUBMIT_LOCK = threading.Lock()
+STAGES = {"queued": "等待创作", "generating": "正在绘制你的角色",
+          "composing": "正在搭配爱车和风景", "done": "你的合照好了", "failed": "这次没能完成"}
 
 
-def clean_expired() -> None:
+def connection():
+    db = sqlite3.connect(DB, timeout=20)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+def initialize():
+    with connection() as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, owner TEXT, created REAL)")
+        db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+            id TEXT PRIMARY KEY, owner TEXT, request_key TEXT, photo TEXT, created REAL,
+            expires REAL, stage TEXT, choice TEXT, error TEXT, diagnostics TEXT)""")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS dedupe ON jobs(owner,request_key)")
+        db.execute("UPDATE jobs SET stage='queued' WHERE stage IN ('generating','composing')")
+
+
+def update(job, stage, **extra):
+    values = {"stage": stage, **extra}
+    with connection() as db:
+        db.execute("UPDATE jobs SET " + ",".join(k + "=?" for k in values) + " WHERE id=?",
+                   [*values.values(), job])
+
+
+def clean():
     now = time.time()
-    with LOCK:
-        for k in [k for k, (_, t) in PHOTOS.items() if now - t > TTL]:
-            PHOTOS.pop(k, None)
-        for k in [k for k, v in TASKS.items() if now - v["created"] > TTL]:
-            TASKS.pop(k, None)
+    with connection() as db:
+        for row in db.execute("SELECT id FROM photos WHERE created<?", (now - PHOTO_TTL,)).fetchall():
+            active = db.execute("SELECT 1 FROM jobs WHERE photo=? AND stage IN ('queued','generating','composing')",
+                                (row["id"],)).fetchone()
+            if not active:
+                (ROOT / (row["id"] + ".jpg")).unlink(missing_ok=True)
+                db.execute("DELETE FROM photos WHERE id=?", (row["id"],))
+        for row in db.execute("SELECT id FROM jobs WHERE expires<?", (now,)).fetchall():
+            import shutil
+            shutil.rmtree(ROOT / row["id"], ignore_errors=True)
+            db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
 
 
-def set_stage(task_id: str, stage: str, **extra) -> None:
-    with LOCK:
-        t = TASKS.get(task_id)
-        if not t:
-            return
-        t["stage"] = stage
-        t["message"] = STAGES.get(stage, stage)
-        t["updated"] = time.time()
-        t.update(extra)
+def choose(gender):
+    candidates = [lid for lid, spec in person.specs()["looks"].items() if spec["gender"] == gender]
+    if not candidates:
+        raise ValueError("请选择男生或女生")
+    look = secrets.choice(candidates)
+    vehicles = [(mid, color) for mid, model in MANIFEST["vehicles"].items()
+                if mid in MANIFEST["looks"][look]["适配"]
+                for color, variant in model["variants"].items() if variant["accepted"]]
+    if not vehicles:
+        raise ValueError("暂时没有可用车型，请稍后再来")
+    # 按车型抽取，再按该车型已放行的车色抽取，避免车色多的车型占据概率。
+    model = secrets.choice(sorted({mid for mid, _ in vehicles}))
+    color = secrets.choice([c for mid, c in vehicles if mid == model])
+    return {"model": model, "color": color, "look": look,
+            "background": secrets.choice(list(MANIFEST["backgrounds"])),
+            "gender": gender, "manifest_version": MANIFEST["generated_at"],
+            "person_spec_version": person.specs()["version"]}
 
 
-def config_payload() -> dict:
-    ready = []
-    for mid, v in MANIFEST["vehicles"].items():
-        fitted = [lid for lid, look in MANIFEST["looks"].items() if mid in look["适配"]]
-        colors = [{"name": c, "status": x["status"], "accepted": x["accepted"]}
-                  for c, x in v["variants"].items()]
-        ready.append({
-            "id": mid, "name": v["model"], "category": v.get("category"),
-            "colors": sorted(colors, key=lambda c: not c["accepted"]),
-            "fitted_looks": fitted,
-            "ready": bool(fitted and any(c["accepted"] for c in colors)),
-        })
-    ready.sort(key=lambda m: not m["ready"])
-    from generation import registry, specs
-    generation = {
-        "chain": registry.chain(),
-        "fallback": registry.fallback_name(),
-        "spec_version": specs.spec_version(),
-        "providers": registry.list_providers(),
-        "spec_problems": specs.validate_specs(),
-        "looks_with_spec": len(specs.load_specs()["looks"]),
-    }
-    return {
-        "canvas": MANIFEST["canvas"],
-        "generation": generation,
-        "models": ready,
-        "looks": [{"id": k, "name": f"{v['性别']} · {v['名称']}", "mode": v["分层模式"]}
-                  for k, v in MANIFEST["looks"].items()],
-        "backgrounds": [{"name": k, "kind": v["kind"]}
-                        for k, v in MANIFEST["backgrounds"].items()],
-        "ai_available": bool(os.getenv("DASHSCOPE_API_KEY") and os.getenv("DASHSCOPE_WORKSPACE_ID")),
-        "release_gate": MANIFEST["rules"]["release_gate"],
-        "note": "只展示有站位参数的车型可直接生成；其余车型需先补 V4 站位与车色审图。",
-    }
-
-
-def decode_data_url(value: str) -> bytes:
-    if not isinstance(value, str) or "," not in value:
-        raise ValueError("照片数据格式不正确。")
-    return base64.b64decode(value.split(",", 1)[1])
-
-
-def reference_head(look_id: str):
-    look = MANIFEST["looks"].get(look_id)
-    if not look or not look.get("示例头部"):
-        return None
-    p = mf.resolve(look["示例头部"])
-    from PIL import Image
-    return Image.open(p).convert("RGBA")
-
-
-def target_head_size(look_id: str) -> tuple[int, int]:
-    look = MANIFEST["looks"][look_id]
-    if look["分层模式"] == "separate":
-        from PIL import Image
-        p = mf.resolve(look["示例头部"])
-        return Image.open(p).size
-    f = look["示例头部原图框"]
-    return (f[2] - f[0], f[3] - f[1])
-
-
-def run_task(task_id: str) -> None:
-    with LOCK:
-        job = dict(TASKS[task_id])
-    try:
-        params = job["params"]
-        model, color = params["model"], params["color"]
-        look_id, background = params["look"], params["background"]
-        reuse = params.get("reuse_head_from")
-        head_path = None
-        diagnostics = {"mode": "sample", "note": "使用项目示例人物，未处理上传照片"}
-
-        if params.get("sample"):
-            set_stage(task_id, "fitting")
-        elif reuse and reuse in TASKS and TASKS[reuse].get("head_path"):
-            # 换车/换色/换场景复用同一张头部，不重复卡通化、不重复计费。
-            head_path = Path(TASKS[reuse]["head_path"])
-            diagnostics = {"mode": "reuse", "note": "复用上一张已生成的头部"}
-            set_stage(task_id, "fitting")
-        else:
-            set_stage(task_id, "checking")
-            with LOCK:
-                photo = PHOTOS.get(job["photo_id"])
-            if not photo:
-                raise ValueError("照片已过期，请重新上传。")
-            photo_bytes = photo[0]
-            set_stage(task_id, "cutting")
-            set_stage(task_id, "cartoonizing")
-            result = hp.prepare_head(
-                photo_bytes,
-                target_size=target_head_size(look_id),
-                mode=params.get("cartoon_mode", "npr"),
-                manual_box=params.get("box"),
-                reference_head=reference_head(look_id),
-                look_id=look_id,
-            )
-            head_path = HEADS / f"{task_id}.png"
-            result.image.save(head_path, "PNG")
-            (RESULTS / f"{task_id}_head_preview.png").write_bytes(
-                png_bytes(result.preview)
-            )
-            diagnostics = result.diagnostics
-            set_stage(task_id, "fitting")
-
-        set_stage(task_id, "composing")
-        composed = cp.compose(
-            MANIFEST,
-            model_id=model, color=color, look_id=look_id, background=background,
-            head_override=head_path,
-        )
-        set_stage(task_id, "qa")
-        report = qa.verify(composed, MANIFEST["rules"])
-        if report["verdict"] != "PASS":
-            raise RuntimeError("；".join(report["reject_reasons"]) or "车型一致性校验未通过")
-
-        meta = labeling.build_metadata(composed.combo)
-        meta["AIGC_QA_Verdict"] = report["verdict"]
-        meta["AIGC_HeadMode"] = diagnostics.get("used_mode", diagnostics.get("mode", "sample"))
-        meta["AIGC_Provider"] = diagnostics.get("provider", "local-npr")
-        meta["AIGC_PromptHash"] = diagnostics.get("prompt_hash", "")
-        meta["AIGC_SpecVersion"] = diagnostics.get("spec_version", "")
-        meta["AIGC_SpecReviewed"] = str(diagnostics.get("spec_reviewed", False))
-        meta["AIGC_VehicleSHA256"] = composed.combo["vehicle_sha256"]
-        poster = POSTERS / f"{task_id}.png"
-        labeling.save_png(composed.image, poster, meta)
-
-        set_stage(task_id, "done", verdict="PASS", qa=report["measurements"],
-                  diagnostics=diagnostics, result_url=f"/api/result/{task_id}.png",
-                  head_preview_url=(f"/api/head/{task_id}.png" if not params.get("sample") else None),
-                  head_path=str(head_path) if head_path else None,
-                  metadata={k: v for k, v in meta.items() if k.startswith("AIGC")})
-    except Exception as exc:
-        traceback.print_exc()
-        set_stage(task_id, "failed", reason=str(exc)[:400])
-
-
-def png_bytes(im) -> bytes:
-    buf = io.BytesIO()
-    im.save(buf, "PNG")
-    return buf.getvalue()
+def work():
+    while True:
+        job = None
+        try:
+            clean()
+            with connection() as db:
+                row = db.execute("SELECT * FROM jobs WHERE stage='queued' ORDER BY created LIMIT 1").fetchone()
+            if not row:
+                WAKE.wait(3)
+                WAKE.clear()
+                continue
+            job = dict(row)
+            folder = ROOT / job["id"]
+            folder.mkdir(exist_ok=True)
+            choice = json.loads(job["choice"])
+            look = choice["look"]
+            if (choice["manifest_version"] != MANIFEST["generated_at"]
+                    or choice["person_spec_version"] != person.specs()["version"]):
+                raise ValueError("创作素材已更新，请重新提交")
+            update(job["id"], "generating")
+            photo = (ROOT / (job["photo"] + ".jpg")).read_bytes()
+            result = folder / "person.png"
+            if not result.exists():
+                result, info = person.generate(photo, look, MANIFEST, folder,
+                    lambda info: update(job["id"], "generating", diagnostics=json.dumps(info)))
+            update(job["id"], "composing")
+            composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
+                look_id=look, background=choice["background"], person_override=result)
+            report = qa.verify(composed, MANIFEST["rules"])
+            if report["verdict"] != "PASS":
+                raise ValueError("作品校验未通过，请换一套再试")
+            (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
+            metadata = labeling.build_metadata(composed.combo)
+            metadata["AIGC_PersonSpecVersion"] = person.specs()["version"]
+            provenance = json.loads((folder / "remote.json").read_text())
+            metadata["AIGC_Provider"] = "comfyui"
+            metadata["AIGC_Model"] = provenance["model"]
+            metadata["AIGC_PromptHash"] = provenance["prompt_hash"]
+            labeling.save_png(composed.image, folder / "poster.png", metadata)
+            update(job["id"], "done")
+        except Exception as exc:
+            traceback.print_exc()
+            if job:
+                update(job["id"], "failed", error="这次创作中断，请重新试一次")
+            time.sleep(1)
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "PlanAApp/1.0"
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(30)
 
     def log_message(self, fmt, *args):
         if os.getenv("APP_VERBOSE"):
             super().log_message(fmt, *args)
 
-    def send(self, status: int, mime: str, body: bytes, cache: str = "no-store"):
+    def owner(self):
+        cookie = SimpleCookie()
+        try:
+            cookie.load(self.headers.get("Cookie", ""))
+        except Exception:
+            pass
+        token = cookie["hima_session"].value if "hima_session" in cookie else ""
+        if not re.fullmatch("[a-f0-9]{64}", token):
+            token = secrets.token_hex(32)
+        return token
+
+    def send(self, status, mime, payload):
         self.send_response(status)
         self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", cache)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        self.send_header("Set-Cookie", "hima_session=" + self.session +
+                         "; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400" + secure)
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
-    def json(self, status: int, obj):
-        self.send(status, "application/json; charset=utf-8",
-                  json.dumps(obj, ensure_ascii=False).encode("utf-8"))
-
-    def body(self) -> dict:
-        n = int(self.headers.get("Content-Length", "0"))
-        if not 0 < n <= 24_000_000:
-            raise ValueError("请求体过大。")
-        return json.loads(self.rfile.read(n).decode("utf-8"))
+    def json(self, status, obj):
+        self.send(status, "application/json; charset=utf-8", json.dumps(obj, ensure_ascii=False).encode())
 
     def do_GET(self):
-        clean_expired()
-        path = unquote(urlsplit(self.path).path)
-        if path in ("/", "/index.html"):
-            return self.send(200, "text/html; charset=utf-8", (APP / "index.html").read_bytes())
-        if path == "/app.js":
-            return self.send(200, "application/javascript; charset=utf-8", (APP / "app.js").read_bytes())
-        if path == "/style.css":
-            return self.send(200, "text/css; charset=utf-8", (APP / "style.css").read_bytes())
+        self.session = self.owner()
+        path = urlsplit(self.path).path
+        static = {"/": ("index.html", "text/html; charset=utf-8"),
+                  "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                  "/style.css": ("style.css", "text/css; charset=utf-8")}
+        if path in static:
+            name, mime = static[path]
+            return self.send(200, mime, (APP / name).read_bytes())
+        if path == "/favicon.ico":
+            return self.send(204, "image/x-icon", b"")
+        if path == "/cover.jpg":
+            return self.send(200, "image/jpeg", (APP / "assets/cover.jpg").read_bytes())
         if path == "/api/config":
-            return self.json(200, config_payload())
-        if path.startswith("/api/tasks/"):
-            tid = path.rsplit("/", 1)[-1]
-            with LOCK:
-                t = TASKS.get(tid)
-                payload = None if not t else {k: v for k, v in t.items()
-                                              if k not in ("params", "photo_id", "created",
-                                                           "updated", "head_path")}
-            return self.json(200, payload) if payload else self.json(404, {"error": "任务不存在"})
-        if path.startswith("/api/result/") and path.endswith(".png"):
-            tid = path.rsplit("/", 1)[-1][:-4]
-            p = POSTERS / f"{tid}.png"
-            return self.send(200, "image/png", p.read_bytes()) if p.exists() else self.json(404, {"error": "结果不存在"})
-        if path.startswith("/api/head/") and path.endswith(".png"):
-            tid = path.rsplit("/", 1)[-1][:-4]
-            p = RESULTS / f"{tid}_head_preview.png"
-            return self.send(200, "image/png", p.read_bytes()) if p.exists() else self.json(404, {"error": "头部预览不存在"})
-        return self.json(404, {"error": "not found"})
+            return self.json(200, {"mode": "ComfyUI 体验版",
+                "looks": person.specs()["looks"], "photo_minutes": 30, "result_hours": 24})
+        if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
+            tid = path.rsplit("/", 1)[-1].removesuffix(".png")
+            if not re.fullmatch("[a-f0-9]{32}", tid):
+                return self.json(404, {"error": "作品不存在"})
+            with connection() as db:
+                row = db.execute("SELECT * FROM jobs WHERE id=? AND owner=? AND expires>?",
+                                 (tid, self.session, time.time())).fetchone()
+            if not row:
+                return self.json(404, {"error": "作品已过期或不属于当前浏览器"})
+            if path.startswith("/api/result/"):
+                file = ROOT / tid / "poster.png"
+                if row["stage"] != "done" or not file.exists():
+                    return self.json(404, {"error": "作品尚未完成"})
+                return self.send(200, "image/png", file.read_bytes())
+            choice = json.loads(row["choice"])
+            with connection() as db:
+                ahead = db.execute("SELECT COUNT(*) FROM jobs WHERE created<? AND stage IN ('queued','generating','composing')",
+                                   (row["created"],)).fetchone()[0]
+            return self.json(200, {"id": tid, "stage": row["stage"], "message": STAGES[row["stage"]],
+                "ahead": ahead, "error": row["error"], "choice": {
+                    "model": MANIFEST["vehicles"][choice["model"]]["model"], "color": choice["color"],
+                    "look": person.specs()["looks"][choice["look"]]["name"], "background": choice["background"]},
+                "result_url": "/api/result/" + tid + ".png"})
+        return self.json(404, {"error": "页面不存在"})
 
     def do_POST(self):
-        clean_expired()
-        path = unquote(urlsplit(self.path).path)
+        self.session = self.owner()
         try:
-            data = self.body()
-        except (ValueError, json.JSONDecodeError) as exc:
-            return self.json(400, {"error": str(exc)})
-
-        if path == "/api/inspect":
-            try:
-                raw = decode_data_url(data.get("photo", ""))
+            origin = self.headers.get("Origin")
+            if origin and urlsplit(origin).netloc != self.headers.get("Host"):
+                return self.json(403, {"error": "请从当前网页提交"})
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 5_000_000:
+                return self.json(413, {"error": "请选择较小的照片"})
+            if "application/json" not in self.headers.get("Content-Type", ""):
+                return self.json(415, {"error": "提交格式不正确"})
+            data = json.loads(self.rfile.read(length))
+            path = urlsplit(self.path).path
+            if path == "/api/photos":
+                raw = base64.b64decode(data["image"].split(",", 1)[1], validate=True)
                 photo = hp.decode_photo(raw)
+                # 首版使用单人正面照片，先检出清晰面部再接收。
                 import numpy as np
-                face = hp.detect_face(np.asarray(photo))
-                box = hp.expand_head_box(face, photo.width, photo.height)
+                hp.detect_face(np.asarray(photo))
+                photo.thumbnail((1600, 1600))
                 pid = uuid.uuid4().hex
-                with LOCK:
-                    PHOTOS[pid] = (raw, time.time())
-                preview = photo.copy()
-                preview.thumbnail((720, 720))
-                from PIL import ImageDraw
-                d = ImageDraw.Draw(preview)
-                sx, sy = preview.width / photo.width, preview.height / photo.height
-                d.rectangle([box[0] * sx, box[1] * sy, (box[0] + box[2]) * sx,
-                             (box[1] + box[3]) * sy], outline=(255, 90, 70), width=4)
-                buf = io.BytesIO()
-                preview.save(buf, "JPEG", quality=86)
-                return self.json(200, {
-                    "photo_id": pid,
-                    "face_box": [face[0] / photo.width, face[1] / photo.height,
-                                 face[2] / photo.width, face[3] / photo.height],
-                    "head_box": box,
-                    "preview": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(),
-                    "detected": True,
-                })
-            except Exception as exc:
-                return self.json(422, {"error": str(exc)})
-
-        if path == "/api/tasks":
-            params = {
-                "model": data.get("model", "stelato-g9"),
-                "color": data.get("color", "墨岭绿"),
-                "look": data.get("look", "M1"),
-                "background": data.get("background", "茶卡盐湖"),
-                "cartoon_mode": data.get("cartoon_mode", "npr"),
-                "sample": bool(data.get("sample")),
-                "box": data.get("box"),
-                "reuse_head_from": data.get("reuse_head_from"),
-            }
-            photo_id = data.get("photo_id", "")
-            if not params["sample"] and not params["reuse_head_from"] and photo_id not in PHOTOS:
-                return self.json(400, {"error": "照片已过期，请重新上传。"})
-            key = hashlib.sha256(json.dumps(
-                {**params, "photo_id": "" if params["sample"] else photo_id},
-                ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-            with LOCK:
-                existing = TASK_INDEX.get(key)
-                if existing and existing in TASKS and TASKS[existing]["stage"] == "done":
-                    return self.json(200, {"task_id": existing, "cached": True})
-            tid = uuid.uuid4().hex
-            with LOCK:
-                TASKS[tid] = {"task_id": tid, "stage": "queued",
-                              "message": STAGES["queued"], "created": time.time(),
-                              "updated": time.time(), "params": params, "photo_id": photo_id}
-                TASK_INDEX[key] = tid
-            threading.Thread(target=run_task, args=(tid,), daemon=True).start()
-            return self.json(202, {"task_id": tid, "cached": False})
-
-        return self.json(404, {"error": "not found"})
+                with SUBMIT_LOCK:
+                    with connection() as db:
+                        count = db.execute("SELECT COUNT(*) FROM photos WHERE owner=?", (self.session,)).fetchone()[0]
+                        total = db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
+                        if count >= 10 or total >= 100:
+                            return self.json(429, {"error": "照片上传较多，请稍后再来"})
+                        photo.save(ROOT / (pid + ".jpg"), "JPEG", quality=93)
+                        db.execute("INSERT INTO photos VALUES (?,?,?)", (pid, self.session, time.time()))
+                return self.json(200, {"photo_id": pid})
+            if path == "/api/tasks":
+                key = str(data.get("request_id", ""))
+                if not re.fullmatch("[a-f0-9-]{20,64}", key):
+                    raise ValueError("请刷新页面后重试")
+                with SUBMIT_LOCK, connection() as db:
+                    found = db.execute("SELECT id FROM jobs WHERE owner=? AND request_key=?",
+                                       (self.session, key)).fetchone()
+                    if found:
+                        return self.json(200, {"task_id": found["id"]})
+                    photo = db.execute("SELECT * FROM photos WHERE id=? AND owner=? AND created>?",
+                        (data.get("photo_id"), self.session, time.time() - PHOTO_TTL)).fetchone()
+                    if not photo:
+                        raise ValueError("照片已过期，请重新上传")
+                    active = db.execute("SELECT COUNT(*) FROM jobs WHERE stage IN ('queued','generating','composing')").fetchone()[0]
+                    own = db.execute("SELECT COUNT(*) FROM jobs WHERE owner=? AND created>?",
+                                     (self.session, time.time() - 1800)).fetchone()[0]
+                    if active >= 12 or own >= 6:
+                        return self.json(429, {"error": "创作任务较多，请稍后再试"})
+                    choice = choose(data.get("gender"))
+                    tid = uuid.uuid4().hex
+                    db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (tid, self.session, key, photo["id"], time.time(), time.time() + RESULT_TTL,
+                         "queued", json.dumps(choice, ensure_ascii=False), None, None))
+                WAKE.set()
+                return self.json(202, {"task_id": tid})
+            return self.json(404, {"error": "接口不存在"})
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            return self.json(422, {"error": str(exc)[:160]})
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--port", type=int, default=int(os.getenv("APP_PORT", "8790")))
-    p.add_argument("--host", default=os.getenv("APP_HOST", "127.0.0.1"))
-    args = p.parse_args()
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"方案 A App: http://{args.host}:{args.port}/", flush=True)
-    print("AI 生图通道:", "已配置" if config_payload()["ai_available"] else "未配置（默认本地卡通化）", flush=True)
-    srv.serve_forever()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8790)
+    parser.add_argument("--host", default="127.0.0.1")
+    args = parser.parse_args()
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    initialize()
+    threading.Thread(target=work, daemon=True).start()
+    print(f"合照测试版 http://{args.host}:{args.port}", flush=True)
+    server.serve_forever()
 
 
 if __name__ == "__main__":
