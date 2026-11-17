@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 let photoId = sessionStorage.getItem("photoId");
 let taskId = sessionStorage.getItem("taskId");
 let busy = false;
-let requestId = null;
+let requestId = sessionStorage.getItem("pendingRequest");
 let timer;
 let resultUrl;
 const savedGender = sessionStorage.getItem("gender") || "男";
@@ -11,6 +11,10 @@ document.querySelectorAll("[name=gender]").forEach((input) => {
   input.addEventListener("change", () =>
     sessionStorage.setItem("gender", input.value),
   );
+});
+$("consent").checked = sessionStorage.getItem("photoConsent") === "yes";
+$("consent").addEventListener("change", () => {
+  sessionStorage.setItem("photoConsent", $("consent").checked ? "yes" : "no");
 });
 function screen(name) {
   ["create", "processing", "result"].forEach(
@@ -54,6 +58,7 @@ $("photo").addEventListener("change", async () => {
   photoId = null;
   sessionStorage.removeItem("photoId");
   requestId = null;
+  sessionStorage.removeItem("pendingRequest");
   $("error").hidden = true;
   busy = true;
   $("generate").disabled = true;
@@ -86,6 +91,7 @@ async function submit(event) {
   $("again").disabled = true;
   $("error").hidden = true;
   requestId ||= crypto.randomUUID();
+  sessionStorage.setItem("pendingRequest", requestId);
   try {
     const response = await post("/api/tasks", {
       photo_id: photoId,
@@ -95,6 +101,7 @@ async function submit(event) {
     taskId = response.task_id;
     sessionStorage.setItem("taskId", taskId);
     requestId = null;
+    sessionStorage.removeItem("pendingRequest");
     screen("processing");
     poll();
   } catch (error) {
