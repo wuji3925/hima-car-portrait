@@ -49,6 +49,11 @@ def _multipart(fields: dict, files: dict) -> tuple[bytes, str]:
 class ComfyUIProvider(HeadGenerator):
     _probe_cache: tuple[float, bool] = (0.0, False)
 
+    def __init__(self, name, cfg):
+        super().__init__(name, cfg)
+        # 私有 GPU 服务直接通过本机路由，避免 macOS HTTP 代理接管 Tailscale。
+        self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
     def base_url(self) -> str:
         return (os.getenv(self.cfg.get("base_url_env", "COMFYUI_BASE_URL"), "")
                 or self.cfg.get("base_url_default", "http://127.0.0.1:8188")).rstrip("/")
@@ -59,7 +64,7 @@ class ComfyUIProvider(HeadGenerator):
             return self._probe_cache[1]
         ok = False
         try:
-            with urllib.request.urlopen(self.base_url() + "/system_stats", timeout=2) as res:
+            with self.http.open(self.base_url() + "/system_stats", timeout=2) as res:
                 ok = res.status == 200
         except Exception:
             ok = False
@@ -75,7 +80,7 @@ class ComfyUIProvider(HeadGenerator):
         )
         req = urllib.request.Request(self.base_url() + "/upload/image", data=body,
                                      headers={"Content-Type": ctype})
-        with urllib.request.urlopen(req, timeout=60) as res:
+        with self.http.open(req, timeout=60) as res:
             data = json.load(res)
         name = data.get("name")
         if not name:
@@ -139,7 +144,7 @@ class ComfyUIProvider(HeadGenerator):
         req = urllib.request.Request(self.base_url() + "/prompt", data=payload,
                                      headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=30) as res:
+            with self.http.open(req, timeout=30) as res:
                 data = json.load(res)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "ignore")[:400]
@@ -156,7 +161,7 @@ class ComfyUIProvider(HeadGenerator):
         interval = float(self.cfg.get("poll_interval_seconds", 0.6))
         url = self.base_url() + "/history/" + urllib.parse.quote(pid)
         while time.time() < deadline:
-            with urllib.request.urlopen(url, timeout=15) as res:
+            with self.http.open(url, timeout=15) as res:
                 history = json.load(res)
             if pid in history:
                 entry = history[pid]
@@ -184,7 +189,7 @@ class ComfyUIProvider(HeadGenerator):
             "subfolder": img.get("subfolder", ""),
             "type": img.get("type", "output"),
         })
-        with urllib.request.urlopen(self.base_url() + "/view?" + query, timeout=60) as res:
+        with self.http.open(self.base_url() + "/view?" + query, timeout=60) as res:
             raw = res.read(25_000_000)
         try:
             return Image.open(io.BytesIO(raw)).convert("RGBA")
