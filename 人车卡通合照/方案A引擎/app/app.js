@@ -176,7 +176,8 @@ $("save").addEventListener("click", async () => {
     if (!response.ok) throw new Error("作品已过期");
     const blob = await response.blob();
     const file = new File([blob], "我的专属爱车.png", { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+    if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file] });
     } else {
       const link = document.createElement("a");
