@@ -47,3 +47,20 @@ Windows 返回两张 PNG 与各自 JSON。Mac 再做人物分割、原站位合�
 - InsightFace v0.7 SCRFD：https://github.com/deepinsight/insightface/blob/v0.7/python-package/insightface/model_zoo/scrfd.py
 - ArcFace 预处理：https://github.com/deepinsight/insightface/blob/master/python-package/insightface/model_zoo/arcface_onnx.py
 - 五点对齐：https://github.com/deepinsight/insightface/blob/master/python-package/insightface/utils/face_align.py
+
+## 2026-11-19 两张实机结果回收与同框验收
+
+已实际下载 Windows 飞书 65 版回传的 M3_cartoon_results_1118.zip，并校验 ZIP SHA-256 一致。两张 PNG 与各自 JSON 均取回；报告中的输入哈希与前轮保留原照按同一上传编码重建的哈希一致，脚本哈希与已审补丁 after 值一致。两张均按现有合成器放入固定 G9 墨岭绿、茶卡盐湖、M3 站位，原照、已确认 M3 人物、生成候选与同框试装已并排检查。
+
+| 样张 | Windows 报告耗时 | 源图/脚本哈希 | 可见车身像素差异 | 卡通风格 | M3 动作 | 本人辨识度 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 224.3 秒 | 一致 | 0，QA PASS | 未通过 | 未通过 | 保留部分特征，尚未验收 |
+| B | 247.4 秒 | 一致 | 0，QA PASS | 未通过 | 未通过 | 保留部分特征，尚未验收 |
+
+两张仍为偏写实人物/手办质感，未达到目标的大头、圆润、五官概括与可爱感。人物前倾、双腿基本直立，缺少目标的松弛交叉腿关系；头发和鞋子还贴近画幅边界，部分造型有裁切。B 发色偏棕红，夹克增加了装饰。不能据此采用 Windows 回填的“身份与规格通过”作为项目最终验收结论，尤其不能只凭两张人物不同就判定像本人已通过。
+
+本轮证明当前 RealVisXL 基底、PhotoMaker V2 和这一组文字条件未复现已确认原型，不证明所有 PhotoMaker/SDXL 组合均不能实现。下一轮需在固定卡通目标下引入明确的卡通基底或风格条件，控制目标头身比例与动作，并精简提示词后核对实际 CLIP token 数。Windows 报告有 79 token 超过 77 的告警，原始日志未随包提供，作为待核查项。不同后端仍使用同样的原始自拍和目标，不将这一失败候选当作下一轮唯一身份来源。
+
+Windows 另回填首次加载进程 exit 139，释放 ComfyUI 的 GPU 占用后重试成功，完成后恢复原服务。Mac 未取得崩溃日志，不能确认显存竞争是唯一根因。这个过程表明队列为空不足以保证独立 GPU 进程之间资源已释放；现有运行器仅做队列检查，尚未实现跨后端互斥与资源交接。此问题与卡通审美分别记录，不能用停止/重启服务作为已完成生产调度的证明。
+
+原始结果、完整指标、人物分割、两张合照和同框评审图位于本机忽略目录 output/photomaker_cartoon_run_1118，未提交 Git。运行代码无变化，本轮只补充实机验收记录，未重复运行离线回归，也未更新公开测试站。
