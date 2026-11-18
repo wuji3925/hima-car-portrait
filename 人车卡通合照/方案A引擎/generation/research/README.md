@@ -2,6 +2,8 @@
 
 本目录是离线实验入口，不是公开网页生图路由。自拍、生成结果与评审记录放在引擎 `output/` 内，不提交 Git。
 
+产品评审以已确认的可爱立体卡通原型为准，卡通审美、本人辨识度和自然人车关系须同时通过。--style neutral 只用于必要的工程排障，不作为卡通生成的必经前置，也不据此把最终目标改成轻卡通或写实肖像。
+
 ## PhotoMaker 首轮对照
 
 Windows 先在独立环境准备 TencentARC/PhotoMaker 官方代码，并记录提交号和 `pip freeze`。沿用官方所需 Torch、Diffusers、Transformers、Accelerate、PEFT、InsightFace/ONNX Runtime 依赖，具体兼容组合由 Windows 实测回填，现有 ComfyUI 的虚拟环境不变。
