@@ -39,3 +39,7 @@ COMFYUI_BASE_URL=http://100.75.128.77:8188 python -m generation.identity_person 
 ```
 
 每个输出目录只用于同一照片、动作与规格。当前此候选流程尚未切换网页入口。
+
+## Windows 审阅包的卡通修正
+
+Windows 回传包已由 Mac 实际下载审阅，发现默认负面词排斥卡通、SCRFD 网格和检测归一化常量存在差异。使用 windows_review_patch.py 从该包生成带原文件哈希校验和备份的离线修正包；face_geometry.py 提供已数值回归的网格与五点对齐。模型侧真实效果仍待 Windows 执行。完整证据与限制见仓库 docs/Windows卡通审阅与修正.md。
