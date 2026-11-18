@@ -8,13 +8,13 @@
 COMFYUI_BASE_URL=http://100.75.128.77:8188 python 人车卡通合照/方案A引擎/app/server.py --port 8791
 ```
 
-浏览器打开 http://127.0.0.1:8791 。安装 cloudflared 后，可另开进程执行下列命令提供临时 HTTPS 地址。
+浏览器打开 http://127.0.0.1:8791 。固定测试入口为 https://macbook-pro.tail3e86e9.ts.net 。入口通过 Mac 的 Tailscale Funnel 443 转发到本机网页。首次需要在 Tailscale 官方账户开通 Funnel 和 HTTPS，随后在仓库根运行项目 Python 执行 scripts/start-test-site.py；网页已在运行时加 --reuse-app。此启动脚本默认使用固定入口，临时 quick tunnel 可通过 --entry quick 选择。
 
-```sh
-cloudflared tunnel --url http://127.0.0.1:8791 --protocol http2 --no-autoupdate
-```
+Mac 与 Windows 生图机仍需保持在线，Funnel 的后台配置会保留，网页进程需单独启动。11 月 18 日曾观察到旧 quick tunnel 域名在公共 DNS 返回 NXDOMAIN，即使 cloudflared 进程仍在运行。该临时入口保留作备用。仅本地 /api/config 成功或 tailscale funnel status 显示开启还不足以验证公网可用，应按公共 DNS 解析到的入口 IP 实测 HTTPS，保持原域名的证书校验与 Host。
 
-网页机、隧道及绘图机在线时可访问，地址可能随隧道重启变化。单任务常见约 2–5 分钟，取决于模型加载和 GPU 队列。单会话半小时最多 6 次生成，全站队列上限 12；这些配额用于小范围体验。服务端仅监听本机回环地址。
+本次 Mac 客户端由 1.98.9 更新至已下载的 1.104.7 后，固定入口的公网 HTTPS 握手恢复。页面、配置、上传、提交任务及成片回传分别验证，公网结果以实际调用记录为准。
+
+单任务常见约 2–5 分钟，取决于模型加载和 GPU 队列。单会话半小时最多 6 次生成，全站队列上限 12；这些配额用于小范围体验。服务端仅监听本机回环地址。
 
 数据保存在忽略提交的 app/results。SQLite 存任务、随机选择、会话归属和提交编号；每个任务目录存远端编号、临时人物图、QA 和成片。刷新页面可继续查询；进程重启会将处理中任务重新排队，并依据已保存的远端编号取回结果。部署只运行一个服务实例。提交响应前断线的极端场景仍可能产生无本地编号的远端任务，批量上线需要供应商侧幂等与任务查询支持。
 
