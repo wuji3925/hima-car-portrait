@@ -18,13 +18,13 @@
 | 运行手机网页、合成器和模型评测 | [方案 A 引擎](人车卡通合照/方案A引擎/README.md) |
 | 查看跨机实验记录 | [项目现状快照](项目现状.md) · [Windows 联调交接](HANDOFF_ComfyUI端.md) |
 
-默认分支 `main` 是共同开发起点。手机网页的当前实现位于 `人车卡通合照/方案A引擎/app/`。在仓库根目录运行以下命令，打开 <http://127.0.0.1:8790/>。使用示例头像可在本地验证合成。
+默认分支 `main` 是共同开发起点。手机网页的当前实现位于 `人车卡通合照/方案A引擎/app/`。在仓库根目录运行以下命令，打开 <http://127.0.0.1:8791/>。使用示例头像可在本地验证合成。
 
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r 人车卡通合照/方案A引擎/requirements.txt
-python 人车卡通合照/方案A引擎/app/server.py --port 8790
+python 人车卡通合照/方案A引擎/app/server.py --port 8791
 ```
 
 ## 当前协同基线
