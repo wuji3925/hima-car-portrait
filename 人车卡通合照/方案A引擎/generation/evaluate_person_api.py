@@ -24,11 +24,10 @@ from .providers.http_json import HttpJsonProvider
 PROVIDERS = ("seedream55_person", "qwen30_person")
 PROMPT_VERSION = "cartoon-person-cloud-1"
 HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
-PHOTO_PROMPT_VERSION = "cartoon-person-cloud-4-fixed-look"
-PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "lower_body": PHOTO_PROMPT_VERSION,
+PHOTO_PROMPT_VERSION = "cartoon-person-cloud-5-body-reference"
+PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": PHOTO_PROMPT_VERSION,
                    "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
-# M3 在 body_reference 的 672×1104 底板上，从夹克和双手以下裁到鞋底。
-LOWER_BODY_CROPS = {"M3": (260, 590, 480, 870)}
+REVIEWED_BODY_LOOKS = {"M3"}
 
 
 def get_provider(name):
@@ -67,6 +66,18 @@ def baseline_prompt(instruction, reference_mode):
     )
 
 
+def body_below_head_reference(manifest, look_id):
+    """使用独立身体层，保留领口、肩膀、手势和站姿。"""
+    path = build_manifest.resolve(manifest["looks"][look_id]["身体"])
+    with Image.open(path) as asset:
+        body = asset.convert("RGBA")
+    body.thumbnail((976, 1488))
+    plate = Image.new("RGB", (body.width + 48, body.height + 48), "white")
+    # 实际合成到不透明底色，清除透明像素中留存的车景 RGB。
+    plate.paste(body, (24, 24), body.getchannel("A"))
+    return plate
+
+
 def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only"):
     from .identity_person import body_reference, identity_crop
 
@@ -74,16 +85,19 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only"):
     instruction = specs["looks"][look_id]["instruction"]
     if reference_mode not in PROMPT_VERSIONS:
         raise ValueError("未知人物参考模式")
-    if reference_mode == "lower_body" and look_id not in LOWER_BODY_CROPS:
-        raise ValueError("该穿搭尚无审阅过的下半身裁切")
+    if reference_mode == "body_below_head" and look_id not in REVIEWED_BODY_LOOKS:
+        raise ValueError("该穿搭的独立身体参考尚未审阅")
 
     photo = hp.decode_photo(photo_bytes) if reference_mode == "full" else identity_crop(photo_bytes)
     photo.thumbnail((1536, 1536))
     references = [image_ref(photo, "identity")]
     if reference_mode != "photo_only":
-        style = person.template(manifest, look_id) if reference_mode == "full" else body_reference(manifest, look_id)
-        if reference_mode == "lower_body":
-            style = style.crop(LOWER_BODY_CROPS[look_id])
+        if reference_mode == "body_below_head":
+            style = body_below_head_reference(manifest, look_id)
+        elif reference_mode == "headless":
+            style = body_reference(manifest, look_id)
+        else:
+            style = person.template(manifest, look_id)
         style.thumbnail((1024, 1536))
         references.append(image_ref(style, "style_pose"))
 
@@ -93,8 +107,8 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only"):
         instruction = instruction.replace("照参考图", "").replace("参考图里的", "")
         prompt = (
             "把自拍中的人画成完整的可爱立体卡通人物，约三头身、柔和明亮，头颈自然连贯。"
-            "脸型、眉眼比例、发际线、发型、发色和眼镜有无以自拍为准。"
-            "穿搭明确指定墨镜时按穿搭执行。若附有下半身参考，仅用于裤装、鞋和腿部站姿。"
+            "头部完全根据自拍绘制，保留本人脸型、眉眼比例、发际线、发型、发色和眼镜有无。"
+            "穿搭明确指定墨镜时按穿搭执行。若附有身体图，只参考领口以下的服装、手势和站姿。"
             + instruction
             + "透明底竖幅单人全身，发顶至鞋底留边，无车辆、道具或投影。"
         )
@@ -135,14 +149,14 @@ def main():
     parser.add_argument("--look", choices=list(person.specs()["looks"]), action="append")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
-                        help="默认仅传自拍。lower_body 额外传下半身裁切，headless/full 用于复现旧对照")
+                        help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
     args = parser.parse_args()
     if not 1 <= args.repeat <= 2 or not all(p.is_file() for p in args.photo):
         parser.error("请核对照片路径；每组重复次数为 1 或 2")
     looks = list(dict.fromkeys(args.look or ["M3"]))
-    if args.reference_mode == "lower_body" and any(look not in LOWER_BODY_CROPS for look in looks):
-        parser.error("下半身参考当前已审阅的穿搭为 M3")
+    if args.reference_mode == "body_below_head" and any(look not in REVIEWED_BODY_LOOKS for look in looks):
+        parser.error("头部以下身体参考当前已审阅的穿搭为 M3")
     provider = get_provider(args.provider)
     plan = {"provider": args.provider, "model": provider.cfg["model"],
             "prompt_version": PROMPT_VERSIONS[args.reference_mode],

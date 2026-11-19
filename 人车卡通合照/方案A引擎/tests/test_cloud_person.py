@@ -3,6 +3,8 @@ import base64
 import io
 import json
 import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -59,26 +61,35 @@ class CloudPersonTests(unittest.TestCase):
         cropped = normalize_person(result.image)
         self.assertGreater(cropped.height / cropped.width, 3)
 
-    def test_photo_only_and_lower_body_share_prompt_and_send_only_intended_images(self):
-        body = Image.new("RGB", (672, 1104), "white")
+    def test_body_reference_preserves_outfit_and_removes_hidden_background_pixels(self):
+        body = Image.new("RGBA", (370, 659), (255, 0, 0, 0))
         draw = ImageDraw.Draw(body)
-        draw.rectangle((240, 440, 440, 589), fill="red")
-        draw.rectangle((300, 590, 440, 850), fill="navy")
+        draw.rectangle((20, 3, 300, 250), fill="orange")
+        draw.rectangle((120, 251, 330, 655), fill="navy")
         photo = Image.new("RGB", (500, 500), "gray")
-        with patch("generation.identity_person.identity_crop", return_value=photo), patch(
-                "generation.identity_person.body_reference", return_value=body) as reference:
-            single = make_request(b"selfie", "M3", {}, "photo_only")
-            reference.assert_not_called()
-            lower = make_request(b"selfie", "M3", {}, "lower_body")
+        with tempfile.TemporaryDirectory() as directory:
+            body_path = Path(directory) / "body.png"
+            body.save(body_path)
+            manifest = {"looks": {"M3": {"身体": "body.png"}}}
+            with patch("generation.identity_person.identity_crop", return_value=photo), patch(
+                    "build_manifest.resolve", return_value=body_path) as resolve, patch(
+                    "generation.person.template", side_effect=AssertionError("不可加载完整母图")):
+                single = make_request(b"selfie", "M3", {}, "photo_only")
+                resolve.assert_not_called()
+                with_body = make_request(b"selfie", "M3", manifest, "body_below_head")
+                resolve.assert_called_once_with("body.png")
         provider = get_provider("seedream55_person")
-        single_payload, lower_payload = provider._payload(single), provider._payload(lower)
-        refs = lower_payload.pop("image")
+        single_payload, body_payload = provider._payload(single), provider._payload(with_body)
+        refs = body_payload.pop("image")
         self.assertEqual(len(refs), 2)
         self.assertEqual(single_payload.pop("image"), refs[0])
-        self.assertEqual(single_payload, lower_payload)
+        self.assertEqual(single_payload, body_payload)
         self.assertIn("另一脚轻交叠", single_payload["prompt"])
         crop = Image.open(io.BytesIO(base64.b64decode(refs[1].split(",", 1)[1])))
-        self.assertEqual({color for _, color in crop.getcolors()}, {(0, 0, 128), (255, 255, 255)})
+        self.assertEqual(crop.mode, "RGB")
+        self.assertEqual(crop.getpixel((24, 24)), (255, 255, 255))
+        self.assertEqual(crop.getpixel((50, 30)), (255, 165, 0))
+        self.assertEqual(crop.getpixel((150, 675)), (0, 0, 128))
 
     def test_opaque_empty_and_clipped_outputs_rejected(self):
         clipped = full_person()
