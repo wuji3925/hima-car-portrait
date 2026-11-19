@@ -61,6 +61,7 @@ class HttpJsonProvider(HeadGenerator):
             "prompt_json": json.dumps(req.prompt, ensure_ascii=False),
             "parameters": json.dumps(params, ensure_ascii=False),
             "images": json.dumps(urls, ensure_ascii=False),
+            "image_or_images": json.dumps(urls[0] if len(urls) == 1 else urls, ensure_ascii=False),
         }
         if mode == "messages":
             content = [{"image": u} for u in urls] + [{"text": req.prompt}]

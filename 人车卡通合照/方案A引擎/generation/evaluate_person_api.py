@@ -24,8 +24,11 @@ from .providers.http_json import HttpJsonProvider
 PROVIDERS = ("seedream55_person", "qwen30_person")
 PROMPT_VERSION = "cartoon-person-cloud-1"
 HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
-CONSTRAINED_VERSION = "cartoon-person-cloud-3-constraints"
-IDENTITY_FIELDS = {"hair": "发型", "face": "脸型眉眼", "eyewear": "眼镜"}
+PHOTO_PROMPT_VERSION = "cartoon-person-cloud-4-fixed-look"
+PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "lower_body": PHOTO_PROMPT_VERSION,
+                   "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
+# M3 在 body_reference 的 672×1104 底板上，从夹克和双手以下裁到鞋底。
+LOWER_BODY_CROPS = {"M3": (260, 590, 480, 870)}
 
 
 def get_provider(name):
@@ -44,64 +47,65 @@ def image_ref(image, role):
         buffer.getvalue()).decode(), role)
 
 
-def identity_clause(constraints):
-    if not isinstance(constraints, dict) or constraints.keys() != IDENTITY_FIELDS.keys():
-        raise ValueError("每张自拍须提供 hair、face、eyewear 三项生成约束")
-    if any(not isinstance(value, str) or not value.strip() for value in constraints.values()):
-        raise ValueError("生成约束须为非空文字")
-    return "。".join(f"{label}：{constraints[field].strip().rstrip('。')}"
-                    for field, label in IDENTITY_FIELDS.items()) + "。"
-
-
-def make_request(photo_bytes, look_id, manifest, reference_mode="full", *, constraints=None):
-    source = person.specs()["looks"][look_id]
-    if reference_mode not in ("full", "headless"):
-        raise ValueError("未知人物参考模式")
-    if constraints is not None and reference_mode != "headless":
-        raise ValueError("本人特征约束须配合去头参考")
+def baseline_prompt(instruction, reference_mode):
     if reference_mode == "headless":
-        from .identity_person import body_reference, identity_crop
-        photo = identity_crop(photo_bytes)
-        style = body_reference(manifest, look_id)
         reference_clause = "图2为去头服装动作参考，不含身份信息，头部留空处需要按图1创作。"
         render_clause = "采用约三头身比例、柔和明亮的立体动画材质，头颈身体"
-        version = HEADLESS_VERSION
     else:
-        photo = hp.decode_photo(photo_bytes)
-        style = person.template(manifest, look_id)
         reference_clause = "图2只提供卡通画风、头身比例、服装动作，其中的脸、头发、眼镜不作为身份参考。"
         render_clause = "采用图2的约三头身比例、柔和明亮材质，头颈身体"
-        version = PROMPT_VERSION
-    photo.thumbnail((1536, 1536))
-    style.thumbnail((1024, 1536))
-    prompt = (
+    return (
         "生成一个完整、可爱的立体卡通人物。图1是唯一的本人身份来源：保留脸型、眉眼特点、"
         "发型发色、眼镜及年龄感，以简洁圆润五官表达。"
         + reference_clause
         + render_clause
         + "自然连贯，表情生动，保持成年人的身份感。"
-        + source["instruction"]
+        + instruction
         + ("仅在图1本人佩戴眼镜时绘制同款眼镜。" if reference_mode == "headless" else "")
         + "输出竖幅单人立绘，透明背景，头顶至鞋底完整入画，四周留安全间距。仅人物，无车辆、"
         "道具、地面或投影。"
     )
-    if constraints is not None:
-        version = CONSTRAINED_VERSION
+
+
+def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only"):
+    from .identity_person import body_reference, identity_crop
+
+    specs = person.specs()
+    instruction = specs["looks"][look_id]["instruction"]
+    if reference_mode not in PROMPT_VERSIONS:
+        raise ValueError("未知人物参考模式")
+    if reference_mode == "lower_body" and look_id not in LOWER_BODY_CROPS:
+        raise ValueError("该穿搭尚无审阅过的下半身裁切")
+
+    photo = hp.decode_photo(photo_bytes) if reference_mode == "full" else identity_crop(photo_bytes)
+    photo.thumbnail((1536, 1536))
+    references = [image_ref(photo, "identity")]
+    if reference_mode != "photo_only":
+        style = person.template(manifest, look_id) if reference_mode == "full" else body_reference(manifest, look_id)
+        if reference_mode == "lower_body":
+            style = style.crop(LOWER_BODY_CROPS[look_id])
+        style.thumbnail((1024, 1536))
+        references.append(image_ref(style, "style_pose"))
+
+    if reference_mode in ("full", "headless"):
+        prompt = baseline_prompt(instruction, reference_mode)
+    else:
+        instruction = instruction.replace("照参考图", "").replace("参考图里的", "")
         prompt = (
-            "图1提供本人特征。"
-            + identity_clause(constraints)
-            + "穿搭明确指定墨镜时按穿搭执行。图2提供服装与动作。"
-            "画成约三头身的可爱立体卡通，保留发际线和五官相对比例，柔和明亮，头颈衔接自然。"
-            + source["instruction"]
+            "把自拍中的人画成完整的可爱立体卡通人物，约三头身、柔和明亮，头颈自然连贯。"
+            "脸型、眉眼比例、发际线、发型、发色和眼镜有无以自拍为准。"
+            "穿搭明确指定墨镜时按穿搭执行。若附有下半身参考，仅用于裤装、鞋和腿部站姿。"
+            + instruction
             + "透明底竖幅单人全身，发顶至鞋底留边，无车辆、道具或投影。"
         )
     return GenerationRequest(
         prompt=prompt, prompt_hash=digest(prompt.encode()),
-        references=[image_ref(photo, "identity"), image_ref(style, "style_pose")],
+        references=references,
         photo_bytes=photo_bytes, look_id=look_id,
-        spec_version=person.specs()["version"],
+        spec_version=specs["version"],
         output={"size": "1024x1536", "transparent": True, "format": "png"},
-        parameters={}, metadata={"prompt_version": version, "reference_mode": reference_mode,
+        parameters={}, metadata={"prompt_version": PROMPT_VERSIONS[reference_mode],
+                                  "reference_mode": reference_mode,
                                   "photo_sha256": digest(photo_bytes)},
     )
 
@@ -130,37 +134,20 @@ def main():
                         help="已获授权用于该云服务的照片；建议使用已选脸裁切")
     parser.add_argument("--look", choices=list(person.specs()["looks"]), action="append")
     parser.add_argument("--repeat", type=int, default=1)
-    parser.add_argument("--reference-mode", choices=("headless", "full"), default="headless",
-                        help="默认移除母图头部；full 仅用于复现首轮失败基线")
-    parser.add_argument("--identity-constraints", type=Path,
-                        help="本机 JSON，按原始自拍 SHA-256 绑定 hair、face、eyewear")
+    parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
+                        help="默认仅传自拍。lower_body 额外传下半身裁切，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
     args = parser.parse_args()
     if not 1 <= args.repeat <= 2 or not all(p.is_file() for p in args.photo):
         parser.error("请核对照片路径；每组重复次数为 1 或 2")
     looks = list(dict.fromkeys(args.look or ["M3"]))
+    if args.reference_mode == "lower_body" and any(look not in LOWER_BODY_CROPS for look in looks):
+        parser.error("下半身参考当前已审阅的穿搭为 M3")
     provider = get_provider(args.provider)
-    version = HEADLESS_VERSION if args.reference_mode == "headless" else PROMPT_VERSION
-    profiles = {}
-    photos = []
-    if args.identity_constraints:
-        if args.reference_mode != "headless":
-            parser.error("本人特征约束须配合去头参考")
-        try:
-            profiles = json.loads(args.identity_constraints.read_text(encoding="utf-8"))
-            photos = [path.read_bytes() for path in args.photo]
-            if not isinstance(profiles, dict) or profiles.keys() != {digest(photo) for photo in photos}:
-                raise ValueError("约束文件必须与本次自拍的 SHA-256 一一对应")
-            for profile in profiles.values():
-                identity_clause(profile)
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            parser.error("无法读取本人特征约束 JSON")
-        except ValueError as exc:
-            parser.error(str(exc))
-        version = CONSTRAINED_VERSION
     plan = {"provider": args.provider, "model": provider.cfg["model"],
-            "prompt_version": version,
+            "prompt_version": PROMPT_VERSIONS[args.reference_mode],
             "reference_mode": args.reference_mode, "looks": looks,
+            "input_images_per_request": 1 if args.reference_mode == "photo_only" else 2,
             "photos": len(args.photo), "requests": len(args.photo) * len(looks) * args.repeat,
             "credentials_present": provider.available(), "execute": args.execute}
     print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
@@ -174,13 +161,11 @@ def main():
     folder = Path(tempfile.mkdtemp(dir=output))
     print(folder, flush=True)
     records = []
-    if not photos:
-        photos = [path.read_bytes() for path in args.photo]
-    for i, photo in enumerate(photos, 1):
+    for i, path in enumerate(args.photo, 1):
+        photo = path.read_bytes()
         photo_hash = digest(photo)
         for look in looks:
-            req = make_request(photo, look, manifest, args.reference_mode,
-                               constraints=profiles.get(photo_hash))
+            req = make_request(photo, look, manifest, args.reference_mode)
             for repeat in range(1, args.repeat + 1):
                 case = f"P{i:02}_{look}_{repeat:02}"
                 record = {"case": case, "technical_pass": False,

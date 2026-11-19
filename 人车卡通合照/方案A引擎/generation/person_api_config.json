@@ -8,7 +8,7 @@
       "auth_env": "ARK_API_KEY",
       "model": "doubao-seedream-5-5-261028",
       "content_mode": "image_list",
-      "payload_template": "{\"model\":\"${model}\",\"prompt\":${prompt_json},\"image\":${images},\"size\":\"1024x1536\",\"output_format\":\"png\",\"response_format\":\"b64_json\",\"background\":\"transparent\",\"watermark\":false}",
+      "payload_template": "{\"model\":\"${model}\",\"prompt\":${prompt_json},\"image\":${image_or_images},\"size\":\"1024x1536\",\"output_format\":\"png\",\"response_format\":\"b64_json\",\"background\":\"transparent\",\"watermark\":false}",
       "parameters": {},
       "response": {
         "kind": "b64",

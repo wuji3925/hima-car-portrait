@@ -59,24 +59,26 @@ class CloudPersonTests(unittest.TestCase):
         cropped = normalize_person(result.image)
         self.assertGreater(cropped.height / cropped.width, 3)
 
-    def test_identity_constraints_change_each_subject_without_changing_pose_reference(self):
+    def test_photo_only_and_lower_body_share_prompt_and_send_only_intended_images(self):
         body = Image.new("RGB", (672, 1104), "white")
+        draw = ImageDraw.Draw(body)
+        draw.rectangle((240, 440, 440, 589), fill="red")
+        draw.rectangle((300, 590, 440, 850), fill="navy")
         photo = Image.new("RGB", (500, 500), "gray")
-        features = {"hair": "黑色贴头短发", "face": "下颌向下渐收", "eyewear": "黑色方框"}
         with patch("generation.identity_person.identity_crop", return_value=photo), patch(
-                "generation.identity_person.body_reference", return_value=body):
-            baseline = make_request(b"A", "M3", {}, "headless")
-            first = make_request(b"A", "M3", {}, "headless", constraints=features)
-            second = make_request(b"B", "M3", {}, "headless", constraints={
-                **features, "hair": "黑色自然垂落碎刘海", "eyewear": "不戴眼镜"})
-        self.assertEqual(first.references, baseline.references)
-        self.assertEqual(first.references[1], second.references[1])
-        self.assertIn("眼镜：黑色方框", first.prompt)
-        self.assertIn("眼镜：不戴眼镜", second.prompt)
-        self.assertIn("另一脚轻交叠", first.prompt)
-        self.assertIn("另一脚轻交叠", second.prompt)
-        self.assertNotEqual(first.prompt_hash, second.prompt_hash)
-        self.assertNotEqual(first.metadata["prompt_version"], baseline.metadata["prompt_version"])
+                "generation.identity_person.body_reference", return_value=body) as reference:
+            single = make_request(b"selfie", "M3", {}, "photo_only")
+            reference.assert_not_called()
+            lower = make_request(b"selfie", "M3", {}, "lower_body")
+        provider = get_provider("seedream55_person")
+        single_payload, lower_payload = provider._payload(single), provider._payload(lower)
+        refs = lower_payload.pop("image")
+        self.assertEqual(len(refs), 2)
+        self.assertEqual(single_payload.pop("image"), refs[0])
+        self.assertEqual(single_payload, lower_payload)
+        self.assertIn("另一脚轻交叠", single_payload["prompt"])
+        crop = Image.open(io.BytesIO(base64.b64decode(refs[1].split(",", 1)[1])))
+        self.assertEqual({color for _, color in crop.getcolors()}, {(0, 0, 128), (255, 255, 255)})
 
     def test_opaque_empty_and_clipped_outputs_rejected(self):
         clipped = full_person()
