@@ -23,6 +23,7 @@ from .providers.http_json import HttpJsonProvider
 
 PROVIDERS = ("seedream55_person", "qwen30_person")
 PROMPT_VERSION = "cartoon-person-cloud-1"
+HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
 
 
 def get_provider(name):
@@ -41,18 +42,33 @@ def image_ref(image, role):
         buffer.getvalue()).decode(), role)
 
 
-def make_request(photo_bytes, look_id, manifest):
+def make_request(photo_bytes, look_id, manifest, reference_mode="full"):
     source = person.specs()["looks"][look_id]
-    photo = hp.decode_photo(photo_bytes)
+    if reference_mode not in ("full", "headless"):
+        raise ValueError("未知人物参考模式")
+    if reference_mode == "headless":
+        from .identity_person import body_reference, identity_crop
+        photo = identity_crop(photo_bytes)
+        style = body_reference(manifest, look_id)
+        reference_clause = "图2为去头服装动作参考，不含身份信息，头部留空处需要按图1创作。"
+        render_clause = "采用约三头身比例、柔和明亮的立体动画材质，头颈身体"
+        version = HEADLESS_VERSION
+    else:
+        photo = hp.decode_photo(photo_bytes)
+        style = person.template(manifest, look_id)
+        reference_clause = "图2只提供卡通画风、头身比例、服装动作，其中的脸、头发、眼镜不作为身份参考。"
+        render_clause = "采用图2的约三头身比例、柔和明亮材质，头颈身体"
+        version = PROMPT_VERSION
     photo.thumbnail((1536, 1536))
-    style = person.template(manifest, look_id)
     style.thumbnail((1024, 1536))
     prompt = (
         "生成一个完整、可爱的立体卡通人物。图1是唯一的本人身份来源：保留脸型、眉眼特点、"
-        "发型发色、眼镜及年龄感，以简洁圆润五官表达。图2只提供卡通画风、头身比例、服装动作，"
-        "其中的脸、头发、眼镜不作为身份参考。采用图2的约三头身比例、柔和明亮材质，头颈身体"
-        "自然连贯，表情生动，保持成年人的身份感。"
+        "发型发色、眼镜及年龄感，以简洁圆润五官表达。"
+        + reference_clause
+        + render_clause
+        + "自然连贯，表情生动，保持成年人的身份感。"
         + source["instruction"]
+        + ("仅在图1本人佩戴眼镜时绘制同款眼镜。" if reference_mode == "headless" else "")
         + "输出竖幅单人立绘，透明背景，头顶至鞋底完整入画，四周留安全间距。仅人物，无车辆、"
         "道具、地面或投影。"
     )
@@ -62,7 +78,7 @@ def make_request(photo_bytes, look_id, manifest):
         photo_bytes=photo_bytes, look_id=look_id,
         spec_version=person.specs()["version"],
         output={"size": "1024x1536", "transparent": True, "format": "png"},
-        parameters={}, metadata={"prompt_version": PROMPT_VERSION,
+        parameters={}, metadata={"prompt_version": version, "reference_mode": reference_mode,
                                   "photo_sha256": digest(photo_bytes)},
     )
 
@@ -91,6 +107,8 @@ def main():
                         help="已获授权用于该云服务的照片；建议使用已选脸裁切")
     parser.add_argument("--look", choices=list(person.specs()["looks"]), action="append")
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--reference-mode", choices=("headless", "full"), default="headless",
+                        help="默认移除母图头部；full 仅用于复现首轮失败基线")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
     args = parser.parse_args()
     if not 1 <= args.repeat <= 2 or not all(p.is_file() for p in args.photo):
@@ -98,7 +116,8 @@ def main():
     looks = list(dict.fromkeys(args.look or ["M3"]))
     provider = get_provider(args.provider)
     plan = {"provider": args.provider, "model": provider.cfg["model"],
-            "prompt_version": PROMPT_VERSION, "looks": looks,
+            "prompt_version": HEADLESS_VERSION if args.reference_mode == "headless" else PROMPT_VERSION,
+            "reference_mode": args.reference_mode, "looks": looks,
             "photos": len(args.photo), "requests": len(args.photo) * len(looks) * args.repeat,
             "credentials_present": provider.available(), "execute": args.execute}
     print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
@@ -115,12 +134,13 @@ def main():
     for i, path in enumerate(args.photo, 1):
         photo = path.read_bytes()
         for look in looks:
-            req = make_request(photo, look, manifest)
+            req = make_request(photo, look, manifest, args.reference_mode)
             for repeat in range(1, args.repeat + 1):
                 case = f"P{i:02}_{look}_{repeat:02}"
                 record = {"case": case, "technical_pass": False,
                           "style_review": "待审", "identity_review": "待审",
                           "pose_review": "待审", "prompt_hash": req.prompt_hash,
+                          "reference_mode": args.reference_mode,
                           "photo_sha256": digest(photo), "prompt": req.prompt}
                 try:
                     # 直接使用传输层原始输出，不进入头像编排器的裁切/归一化。

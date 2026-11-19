@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 from generation.contracts import GenerationRequest, ReferenceImage, ValidationFailed
-from generation.evaluate_person_api import get_provider, normalize_person
+from generation.evaluate_person_api import get_provider, make_request, normalize_person
 
 
 def full_person():
@@ -23,6 +23,21 @@ def full_person():
 
 
 class CloudPersonTests(unittest.TestCase):
+    def test_headless_request_never_loads_full_template_face(self):
+        body = Image.new("RGB", (672, 1104), "white")
+        ImageDraw.Draw(body).rectangle((230, 500, 430, 1000), fill="orange")
+        photo = Image.new("RGB", (500, 500), "gray")
+        with patch("generation.identity_person.identity_crop", return_value=photo) as crop, patch(
+                "generation.identity_person.body_reference", return_value=body), patch(
+                "generation.person.template", side_effect=AssertionError("母图头部不能进入请求")):
+            req = make_request(b"authorized-photo", "M3", {}, "headless")
+        crop.assert_called_once_with(b"authorized-photo")
+        style = Image.open(io.BytesIO(base64.b64decode(req.references[1].data_url.split(",", 1)[1])))
+        self.assertEqual(style.getpixel((300, 300)), (255, 255, 255))
+        self.assertEqual(style.getpixel((300, 600)), (255, 165, 0))
+        self.assertEqual(req.metadata["reference_mode"], "headless")
+        self.assertIn("仅在图1本人佩戴眼镜时", req.prompt)
+
     def test_cloud_transport_preserves_full_person_and_reference_roles(self):
         image = full_person()
         buffer = io.BytesIO()
