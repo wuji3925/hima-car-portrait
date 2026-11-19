@@ -59,6 +59,25 @@ class CloudPersonTests(unittest.TestCase):
         cropped = normalize_person(result.image)
         self.assertGreater(cropped.height / cropped.width, 3)
 
+    def test_identity_constraints_change_each_subject_without_changing_pose_reference(self):
+        body = Image.new("RGB", (672, 1104), "white")
+        photo = Image.new("RGB", (500, 500), "gray")
+        features = {"hair": "黑色贴头短发", "face": "下颌向下渐收", "eyewear": "黑色方框"}
+        with patch("generation.identity_person.identity_crop", return_value=photo), patch(
+                "generation.identity_person.body_reference", return_value=body):
+            baseline = make_request(b"A", "M3", {}, "headless")
+            first = make_request(b"A", "M3", {}, "headless", constraints=features)
+            second = make_request(b"B", "M3", {}, "headless", constraints={
+                **features, "hair": "黑色自然垂落碎刘海", "eyewear": "不戴眼镜"})
+        self.assertEqual(first.references, baseline.references)
+        self.assertEqual(first.references[1], second.references[1])
+        self.assertIn("眼镜：黑色方框", first.prompt)
+        self.assertIn("眼镜：不戴眼镜", second.prompt)
+        self.assertIn("另一脚轻交叠", first.prompt)
+        self.assertIn("另一脚轻交叠", second.prompt)
+        self.assertNotEqual(first.prompt_hash, second.prompt_hash)
+        self.assertNotEqual(first.metadata["prompt_version"], baseline.metadata["prompt_version"])
+
     def test_opaque_empty_and_clipped_outputs_rejected(self):
         clipped = full_person()
         ImageDraw.Draw(clipped).rectangle((60, 380, 140, 399), fill="black")
