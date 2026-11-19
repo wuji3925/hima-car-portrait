@@ -1,0 +1,50 @@
+{
+  "status": "experimental_not_live",
+  "providers": {
+    "seedream55_person": {
+      "kind": "http_json",
+      "version": "person-eval-1",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/images/generations",
+      "auth_env": "ARK_API_KEY",
+      "model": "doubao-seedream-5-5-261028",
+      "content_mode": "image_list",
+      "payload_template": "{\"model\":\"${model}\",\"prompt\":${prompt_json},\"image\":${images},\"size\":\"1024x1536\",\"output_format\":\"png\",\"response_format\":\"b64_json\",\"background\":\"transparent\",\"watermark\":false}",
+      "parameters": {},
+      "response": {
+        "kind": "b64",
+        "path": "data.0.b64_json"
+      },
+      "supports": [
+        "multi_reference",
+        "transparent_output",
+        "person_eval_only"
+      ]
+    },
+    "qwen30_person": {
+      "kind": "http_json",
+      "version": "person-eval-1",
+      "endpoint": "https://${workspace}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+      "endpoint_vars": {
+        "workspace": "DASHSCOPE_WORKSPACE_ID"
+      },
+      "auth_env": "DASHSCOPE_API_KEY",
+      "model": "qwen-image-3.0-pro",
+      "content_mode": "messages",
+      "payload_template": "{\"model\":\"${model}\",\"input\":{\"messages\":[{\"role\":\"user\",\"content\":${content}}]},\"parameters\":${parameters}}",
+      "parameters": {
+        "n": 1,
+        "size": "1024*1536",
+        "prompt_extend": false,
+        "watermark": false
+      },
+      "response": {
+        "kind": "content_image",
+        "path": "output.choices.0.message.content"
+      },
+      "supports": [
+        "multi_reference",
+        "person_eval_only"
+      ]
+    }
+  }
+}
