@@ -59,7 +59,8 @@ def build_metadata(combo: dict, template_version: str = "方案A引擎/1.0") -> 
         "AIGC_Producer": "鸿蒙智行「专属爱车」人车合照活动 · 方案A确定性合成引擎",
         "AIGC_ContentID": uuid.uuid4().hex,
         "AIGC_GeneratedAt": now,
-        "AIGC_Pipeline": "车辆/车色/服装/场景来自已验收固定素材；AI 仅用于个性化头部；程序分层合成",
+        "AIGC_Pipeline": ("整个人物由模型生成，车辆与背景使用固定素材分层合成" if combo.get("person_source")
+                          else "固定身体与车景，按头部来源分层合成"),
         "AIGC_TemplateVersion": template_version,
         "AIGC_Combination": json_dumps(combo),
         "AIGC_Disclaimer": "创意视觉，非实车实拍；车型来自已验收官方母版，不代表真实车辆配置或体验",

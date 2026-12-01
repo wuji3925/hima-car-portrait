@@ -29,10 +29,10 @@ PORTRAIT_PROMPT = (
 NEGATIVE = "cropped feet, extra limbs, duplicate person, text, watermark"
 
 
-def identity_crop(photo_bytes):
+def identity_crop(photo_bytes, *, require_single=False):
     """保留发顶、耳朵、下颌和颈部，避免全身自拍的人脸在参考图中太小。"""
     photo = hp.decode_photo(photo_bytes)
-    face = hp.detect_face(np.asarray(photo))
+    face = hp.detect_face(np.asarray(photo), require_single=require_single)
     x, y, w, h = hp.expand_head_box(face, *photo.size, widen=.45, above=.75, below=.65)
     cropped = photo.crop((x, y, x + w, y + h))
     cropped.thumbnail((1024, 1024), Image.Resampling.LANCZOS)

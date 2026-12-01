@@ -76,7 +76,13 @@ class HttpJsonProvider(HeadGenerator):
             raise ProviderUnavailable(f"{self.name}: 未知 content_mode {mode}")
         return values
 
+    def validate_output(self, req):
+        contract = self.cfg.get("person_output")
+        if contract and req.output and req.output != contract:
+            raise ProviderUnavailable("该人物服务配置不支持请求的输出规格")
+
     def _payload(self, req: GenerationRequest) -> dict:
+        self.validate_output(req)
         tpl = Template(self.cfg["payload_template"])
         values = self._content_values(req)
         missing = [k for k in tpl.get_identifiers() if k not in values]

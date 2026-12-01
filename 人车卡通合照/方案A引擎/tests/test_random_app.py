@@ -1,4 +1,10 @@
 """覆盖随机任务去重、私有结果隔离和照片清理的具体回归。"""
+import base64
+import io
+import os
+from unittest.mock import Mock, patch
+from PIL import Image, ImageDraw
+from generation.contracts import RawGeneration
 import http.cookiejar
 import importlib.util
 import json
@@ -47,7 +53,7 @@ class RandomAppTests(unittest.TestCase):
         owner = next(iter(self.jar)).value
         with app.connection() as db:
             db.execute("INSERT INTO photos VALUES (?,?,?)", ("photo1", owner, time.time()))
-        payload = {"photo_id": "photo1", "gender": "男", "request_id": "a" * 32}
+        payload = {"photo_id": "photo1", "gender": "男", "consent": app.consent_id("comfyui"), "request_id": "a" * 32}
         def create():
             req = urllib.request.Request(self.base + "/api/tasks",
                 data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
@@ -66,6 +72,79 @@ class RandomAppTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.http.open(self.base + "/api/tasks/" + first)
         self.assertEqual(error.exception.code, 404)
+
+    def post(self, path, payload):
+        req = urllib.request.Request(self.base + path, data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with self.http.open(req) as response:
+            return json.load(response)
+
+    def test_web_provider_migration(self):
+        source = Image.new("RGB", (250, 250), "gray")
+        buf = io.BytesIO()
+        source.save(buf, "PNG")
+        upload = {"image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()}
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.post("/api/photos", upload)
+        self.assertEqual(error.exception.code, 422)
+        with patch("head_pipeline.detect_face", return_value=(80, 65, 90, 90)):
+            pid = self.post("/api/photos", upload)["photo_id"]
+        figure = Image.new("RGBA", (200, 400))
+        ImageDraw.Draw(figure).ellipse((40, 20, 160, 380), fill="teal")
+        figure = figure.resize((1024, 1536))
+        for route in ("seedream55_person", "comfyui", "qwen30_person"):
+            with self.subTest(route=route), patch.dict(os.environ, HIMA_PERSON_PROVIDER=route):
+                config = json.load(self.http.open(self.base + "/api/config"))
+                data = {"request_id": os.urandom(16).hex(), "photo_id": pid, "gender": "男"}
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.post("/api/tasks", data)
+                data["consent"] = config["consent"]
+                tid = self.post("/api/tasks", data)["task_id"]
+                self.assertEqual(self.post("/api/tasks", data)["task_id"], tid)
+                with app.connection() as db:
+                    row = dict(db.execute("SELECT * FROM jobs WHERE id=?", (tid,)).fetchone())
+                if route == "comfyui":
+                    adapter = Mock()
+                    with patch.dict("generation.person_runner.ASYNC_BACKENDS", {"comfyui": lambda: adapter}):
+                        adapter.model = json.loads(row["choice"])["person_model"]
+                        adapter.prompt.side_effect = lambda req: req.prompt
+                        adapter.submit.return_value = "remote-123"
+                        adapter.collect.side_effect = [TimeoutError(), figure]
+                        with self.assertRaises(TimeoutError):
+                            app.finish_job(row)
+                        app.initialize()
+                        self.assertTrue(app.process_next())
+                        adapter.submit.assert_called_once()
+                        self.assertEqual([call.args for call in adapter.collect.call_args_list],
+                                         [("remote-123",), ("remote-123",)])
+                else:
+                    with patch("generation.person_runner.get_provider") as factory:
+                        adapter = factory.return_value
+                        adapter.cfg = {"model": json.loads(row["choice"])["person_model"]}
+                        if route == "qwen30_person":
+                            adapter.generate.side_effect = TimeoutError()
+                            with self.assertRaises(TimeoutError):
+                                app.finish_job(row)
+                            app.initialize()
+                            self.assertTrue(app.process_next())
+                            status = json.load(self.http.open(self.base + "/api/tasks/" + tid))
+                            self.assertEqual(status["stage"], "failed")
+                            self.assertIn("待核对", status["error"])
+                            adapter.generate.assert_called_once()
+                            continue
+                        adapter.generate.return_value = RawGeneration(figure, route, "demo", 1)
+                        with patch.object(app.compose, "compose", side_effect=OSError()):
+                            with self.assertRaises(OSError):
+                                app.finish_job(row)
+                        app.initialize()
+                        self.assertTrue(app.process_next())
+                        adapter.generate.assert_called_once()
+                task = json.load(self.http.open(self.base + "/api/tasks/" + tid))
+                self.assertEqual(task["stage"], "done")
+                with self.http.open(self.base + task["result_url"]) as response:
+                    poster = Image.open(io.BytesIO(response.read()))
+                    self.assertEqual(poster.info["AIGC_Provider"], route)
+                    self.assertNotIn(str(app.ROOT), poster.info["AIGC_Combination"])
 
     def test_pending_photo_survives_until_job_finishes(self):
         with app.connection() as db:

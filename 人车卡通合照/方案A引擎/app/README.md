@@ -23,3 +23,9 @@ Mac 与 Windows 生图机仍需保持在线，Funnel 的后台配置会保留，
 同浏览器 Cookie 才能读取任务和作品；新建无 Cookie 的请求应返回 404。原始照片 30 分钟后清理，处理中任务继续保留至处理完毕；作品 24 小时后清理。绘图机收到的人物参考图供本轮调试保留，页面已说明。重新生成会重新抽取和生图；不复用不同动作的人物。
 
 API 为 POST /api/photos、POST /api/tasks、GET /api/tasks/{id}、GET /api/result/{id}.png。tasks 请求需 photo_id、gender 和前端生成的 request_id，同会话重复 request_id 返回同一 task_id。旧版显式选车、局部换头和示例模式已由这次消费者随机流程替换，合成器与头像 CLI 保留。
+
+## 人物服务设置与恢复 · 2026-12-01 开发分支
+
+启动配置 `HIMA_PERSON_PROVIDER` 默认 comfyui，候选同步服务为 seedream55_person 和 qwen30_person，凭证在服务端注入。云端开启前完成对应模型效果验收及服务商的数据处理说明。单实例运行。一张自拍只储存验过的单脸 PNG 裁切，历史 JPG 任务依旧可以读取。新前端读取 /api/config 的 mode 与 consent，展示接收方，将勾选的同意版本随 /api/tasks 提交；旧页面在重新提交时需要刷新。
+
+任务目录的 generation.json 记录选定模型、用途、参考角色与哈希、业务和实发提示词摘要，以及当前状态。遇到 submitting 且找不到持久化回图或远端编号，先核对供应商记录。遇到 submitted 使用原编号取图。ready 可复用人物层进行本地合成。详情见仓库架构文档。默认网页没有自动备用供应商。

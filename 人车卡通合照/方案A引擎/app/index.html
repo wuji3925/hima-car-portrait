@@ -57,16 +57,16 @@
             </div>
           </fieldset>
           <label class="consent"
-            ><input type="checkbox" id="consent" /><span
-              >我有权使用这张照片，并同意将它发送至本项目的私有绘图服务制作合照。</span
+            ><input type="checkbox" id="consent" disabled /><span
+              >我有权使用这张照片，并同意将它发送至<strong id="service">当前绘图服务</strong>制作合照。</span
             ></label
           >
           <button type="submit" id="generate">
             生成我的专属合照 <span>↗</span>
           </button>
           <p class="fine">
-            网页原照保留 30 分钟，处理中的任务结束后清理；作品保留 24
-            小时。发送至私有绘图机的人物参考图将为本轮调试保留。体验版约需 1–3
+            网页自拍裁切保留 30 分钟，处理中的任务结束后清理；作品保留 24
+            小时。私有绘图机收到的参考图供调试保留。体验版约需 1–3
             分钟，排队时会更久。测试网址可能变更。
           </p>
         </form>
@@ -96,7 +96,7 @@
     </main>
     <footer>
       一人一车，一张值得分享的心情。<br /><span
-        >AI 创意合照 · ComfyUI 体验版</span
+        >AI 创意合照 · 测试版</span
       >
     </footer>
     <script src="/app.js"></script>

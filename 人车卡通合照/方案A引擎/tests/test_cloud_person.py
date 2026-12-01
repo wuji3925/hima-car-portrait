@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
-from generation.contracts import GenerationRequest, ReferenceImage, ValidationFailed
+from generation.contracts import GenerationRequest, ReferenceImage, ValidationFailed, ProviderUnavailable
 from generation.evaluate_person_api import get_provider, make_request, normalize_person
 
 
@@ -33,7 +33,7 @@ class CloudPersonTests(unittest.TestCase):
                 "generation.identity_person.body_reference", return_value=body), patch(
                 "generation.person.template", side_effect=AssertionError("母图头部不能进入请求")):
             req = make_request(b"authorized-photo", "M3", {}, "headless")
-        crop.assert_called_once_with(b"authorized-photo")
+        crop.assert_called_once_with(b"authorized-photo", require_single=True)
         style = Image.open(io.BytesIO(base64.b64decode(req.references[1].data_url.split(",", 1)[1])))
         self.assertEqual(style.getpixel((300, 300)), (255, 255, 255))
         self.assertEqual(style.getpixel((300, 600)), (255, 165, 0))
@@ -83,13 +83,31 @@ class CloudPersonTests(unittest.TestCase):
         refs = body_payload.pop("image")
         self.assertEqual(len(refs), 2)
         self.assertEqual(single_payload.pop("image"), refs[0])
+        single_prompt = single_payload.pop("prompt")
+        body_prompt = body_payload.pop("prompt")
+        self.assertNotIn("图2", single_prompt)
+        self.assertNotIn("墨镜", single_prompt)
+        self.assertIn("图2", body_prompt)
         self.assertEqual(single_payload, body_payload)
-        self.assertIn("另一脚轻交叠", single_payload["prompt"])
+        self.assertIn("另一脚轻交叠", single_prompt)
         crop = Image.open(io.BytesIO(base64.b64decode(refs[1].split(",", 1)[1])))
         self.assertEqual(crop.mode, "RGB")
         self.assertEqual(crop.getpixel((24, 24)), (255, 255, 255))
         self.assertEqual(crop.getpixel((50, 30)), (255, 165, 0))
         self.assertEqual(crop.getpixel((150, 675)), (0, 0, 128))
+
+    def test_purpose_and_supported_output(self):
+        with patch("generation.identity_person.identity_crop", return_value=Image.new("RGB", (96, 96))):
+            m5 = make_request(b"source", "M5", {})
+            bust = make_request(b"source", "M3", {}, purpose="bust_p1")
+            self.assertIn("茶色墨镜", m5.prompt)
+            self.assertNotIn("夹克", bust.prompt)
+            with self.assertRaises(ValueError):
+                make_request(b"source", "M3", {}, "body_below_head", purpose="bust_p2")
+        m5.output["size"] = "720x1280"
+        for name in ("seedream55_person", "qwen30_person"):
+            with self.assertRaises(ProviderUnavailable):
+                get_provider(name)._payload(m5)
 
     def test_opaque_empty_and_clipped_outputs_rejected(self):
         clipped = full_person()

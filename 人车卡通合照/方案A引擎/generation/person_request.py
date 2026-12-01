@@ -1,0 +1,151 @@
+"""网页与评测共用的人物输入、提示词与图层校验。"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+
+import numpy as np
+from PIL import Image
+
+import build_manifest
+import head_pipeline as hp
+from . import person
+from .contracts import GenerationRequest, ReferenceImage, ValidationFailed
+from .paths import GENERATION
+from .providers.http_json import HttpJsonProvider
+
+def provider_configs():
+    return json.loads((GENERATION / "person_api_config.json").read_text(encoding="utf-8"))["providers"]
+
+
+PROVIDERS = tuple(provider_configs())
+PROMPT_VERSION = "cartoon-person-cloud-1"
+HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
+PHOTO_PROMPT_VERSION = "cartoon-person-6"
+PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": PHOTO_PROMPT_VERSION,
+                   "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
+BUST_PROMPTS = {
+    "bust_p1": "将这张照片中的本人画成可爱、柔和明亮的立体卡通半身肖像。保留原照中人物的脸型、眉眼、发际线和发型，沿用原照的头部朝向、表情和服装。单人，透明背景。",
+    "bust_p2": "将这张照片中的本人画成可爱、柔和明亮的立体卡通半身肖像。以略大的头和简化的肩身比例表现可爱感。面部采用柔和的立体色块，按照片概括脸的宽窄、眉形和眼裂的大小与间距，保留嘴角原有的走向。头发按原照的外轮廓、蓬松程度和额头露出面积塑形。保留原照中人物的脸型、眉眼、发际线和发型，沿用原照的头部朝向、表情和服装。单人，透明背景。"
+}
+REVIEWED_BODY_LOOKS = {"M3"}
+
+
+def get_provider(name):
+    return HttpJsonProvider(name, provider_configs()[name])
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def image_ref(image, role):
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return ReferenceImage("data:image/png;base64," + base64.b64encode(
+        buffer.getvalue()).decode(), role)
+
+
+def baseline_prompt(instruction, reference_mode):
+    if reference_mode == "headless":
+        reference_clause = "图2为去头服装动作参考，不含身份信息，头部留空处需要按图1创作。"
+        render_clause = "采用约三头身比例、柔和明亮的立体动画材质，头颈身体"
+    else:
+        reference_clause = "图2只提供卡通画风、头身比例、服装动作，其中的脸、头发、眼镜不作为身份参考。"
+        render_clause = "采用图2的约三头身比例、柔和明亮材质，头颈身体"
+    return (
+        "生成一个完整、可爱的立体卡通人物。图1是唯一的本人身份来源：保留脸型、眉眼特点、"
+        "发型发色、眼镜及年龄感，以简洁圆润五官表达。"
+        + reference_clause
+        + render_clause
+        + "自然连贯，表情生动，保持成年人的身份感。"
+        + instruction
+        + ("仅在图1本人佩戴眼镜时绘制同款眼镜。" if reference_mode == "headless" else "")
+        + "输出竖幅单人立绘，透明背景，头顶至鞋底完整入画，四周留安全间距。仅人物，无车辆、"
+        "道具、地面或投影。"
+    )
+
+
+def body_below_head_reference(manifest, look_id):
+    """使用独立身体层，保留领口、肩膀、手势和站姿。"""
+    path = build_manifest.resolve(manifest["looks"][look_id]["身体"])
+    with Image.open(path) as asset:
+        body = asset.convert("RGBA")
+    body.thumbnail((976, 1488))
+    plate = Image.new("RGB", (body.width + 48, body.height + 48), "white")
+    # 实际合成到不透明底色，清除透明像素中留存的车景 RGB。
+    plate.paste(body, (24, 24), body.getchannel("A"))
+    return plate
+
+
+def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *, cropped=False, purpose="full_person"):
+    from .identity_person import body_reference, identity_crop
+
+    specs = person.specs()
+    instruction = specs["looks"][look_id]["instruction"]
+    if reference_mode not in PROMPT_VERSIONS:
+        raise ValueError("未知人物参考模式")
+    if reference_mode == "body_below_head" and look_id not in REVIEWED_BODY_LOOKS:
+        raise ValueError("该穿搭的独立身体参考尚未审阅")
+
+    if purpose not in ("full_person", "bust_p1", "bust_p2"):
+        raise ValueError("未知人物用途")
+    if purpose != "full_person" and reference_mode != "photo_only":
+        raise ValueError("半身对照只接受自拍")
+    photo = (hp.decode_photo(photo_bytes) if cropped or reference_mode == "full"
+             else identity_crop(photo_bytes, require_single=True))
+    photo.thumbnail((1536, 1536))
+    references = [image_ref(photo, "identity")]
+    if reference_mode != "photo_only":
+        if reference_mode == "body_below_head":
+            style = body_below_head_reference(manifest, look_id)
+        elif reference_mode == "headless":
+            style = body_reference(manifest, look_id)
+        else:
+            style = person.template(manifest, look_id)
+        style.thumbnail((1024, 1536))
+        references.append(image_ref(style, "style_pose"))
+
+    if purpose != "full_person":
+        prompt = BUST_PROMPTS[purpose]
+    elif reference_mode in ("full", "headless"):
+        prompt = baseline_prompt(instruction, reference_mode)
+    else:
+        instruction = instruction.replace("照参考图", "").replace("参考图里的", "")
+        prompt = (
+            "把自拍中的人画成完整的可爱立体卡通人物，约三头身、柔和明亮，头颈自然连贯。"
+            "头部完全根据自拍绘制，保留本人脸型、眉眼比例、发际线、发型和发色。"
+            + ("按穿搭覆盖眼部配饰。" if look_id == "M5" else "保留自拍中眼镜的有无和外形。")
+            + ("图2仅提供领口以下的服装、手势和站姿。" if reference_mode == "body_below_head" else "")
+            + instruction
+            + "透明底竖幅单人全身，发顶至鞋底留边，无车辆、道具或投影。"
+        )
+    return GenerationRequest(
+        prompt=prompt, prompt_hash=digest(prompt.encode()),
+        references=references,
+        photo_bytes=photo_bytes, look_id=look_id,
+        spec_version=specs["version"],
+        output={"size": "1024x1536", "transparent": True, "format": "png"},
+        parameters={}, metadata={"purpose": purpose, "prompt_version": (PROMPT_VERSIONS[reference_mode] if purpose == "full_person" else purpose),
+                                  "reference_mode": reference_mode,
+                                  "photo_sha256": digest(photo_bytes)},
+    )
+
+
+def normalize_person(image):
+    """仅检查透明度、主体占比和裁边；语义、本人特征和审美必须另行看图。"""
+    image = image.convert("RGBA")
+    alpha = np.asarray(image.getchannel("A"))
+    visible = alpha > 32
+    if visible.mean() > .85 or not (alpha < 8).any():
+        raise ValidationFailed("人物缺少可用透明背景，拒绝自动切成头像或伪装通过")
+    rows, cols = np.where(visible)
+    if not len(rows) or rows.max() - rows.min() < image.height * .5:
+        raise ValidationFailed("人物主体为空或过小")
+    margin = max(2, round(min(image.size) * .005))
+    if (rows.min() < margin or cols.min() < margin
+            or rows.max() >= image.height - margin or cols.max() >= image.width - margin):
+        raise ValidationFailed("人物触及画布边缘，需检查头发或鞋底裁切")
+    return image.crop(image.getchannel("A").getbbox())

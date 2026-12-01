@@ -1,20 +1,13 @@
 """用母图控制全身造型，照片控制身份，生成后等比定位。"""
 from __future__ import annotations
 
-import hashlib
-import io
 import json
-import time
-from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
-import build_manifest as mf
 import compose
-import head_pipeline as hp
-from . import registry
 from .paths import GENERATION
 
 
@@ -61,7 +54,7 @@ def place_person(path, manifest, look_id, model_id):
     return full, (left, bbox[1])
 
 
-def segment(image):
+def segment(image, *, crop=True):
     rgb = np.array(image.convert("RGB"))
     value = rgb.min(axis=2)
     mask = np.full(value.shape, cv2.GC_PR_FGD, np.uint8)
@@ -84,71 +77,4 @@ def segment(image):
     box = image.getchannel("A").getbbox()
     if not box or box[3] - box[1] < image.height * .5:
         raise ValueError("人物不完整，请重新生成")
-    return image.crop(box)
-
-
-def generate(photo_bytes, look_id, manifest, folder, checkpoint):
-    """checkpoint 保存远端任务号，断线或重启后可查询原任务。"""
-    provider = registry.get_provider("comfyui")
-    source = specs()["looks"][look_id]
-    track = folder / "remote.json"
-    started = time.monotonic()
-    if track.exists():
-        info = json.loads(track.read_text())
-    else:
-        photo = hp.decode_photo(photo_bytes)
-        photo.thumbnail((1024, 1024))
-        model = template(manifest, look_id)
-        model.thumbnail((608, 1040))
-        plate = Image.new("RGB", (672, 1104), "white")
-        plate.paste(model, ((672 - model.width) // 2, (1104 - model.height) // 2), model)
-        def upload(image, role):
-            buffer = io.BytesIO()
-            image.save(buffer, "PNG")
-            return provider._upload(f"{folder.name}_{role}.png", buffer.getvalue())
-        style_name = upload(plate, "style")
-        identity_name = upload(photo, "identity")
-        graph = json.loads((GENERATION / "workflows/qwen_image_edit_api.json").read_text())
-        graph["1"]["inputs"]["image"] = identity_name
-        graph["20"] = {"class_type": "LoadImage", "inputs": {"image": style_name}}
-        graph["21"] = {"class_type": "FluxKontextImageScale", "inputs": {"image": ["20", 0]}}
-        graph["10"] = {"class_type": "EmptySD3LatentImage",
-                       "inputs": {"width": 768, "height": 1280, "batch_size": 1}}
-        prompt = (
-            "把第一张照片里的本人画成完整的立体卡通角色。"
-            + ("这是一位男性。" if source["gender"] == "男" else "这是一位女性。") +
-            "第二张只参考服装、动作、头身比例、布纹、柔和暖光和立体画风。"
-            "脸型、眉眼、鼻子、嘴和整个发型都按第一张本人保留。"
-            "尤其照第一张画发长、发色与刘海，眼镜也按第一张实际情况保留。"
-            + source["instruction"] +
-            "白底单人立绘，从头顶到鞋底全身完整入画。"
-        )
-        for node in ("11", "12"):
-            graph[node]["inputs"]["image2"] = ["21", 0]
-        graph["11"]["inputs"]["prompt"] = prompt
-        graph["12"]["inputs"]["prompt"] = "cropped feet, extra limbs, duplicate person, text, watermark"
-        graph["13"]["inputs"]["seed"] = 123456789
-        graph["15"]["inputs"]["filename_prefix"] = "hima_person_" + folder.name
-        info = {"prompt_id": provider._submit(graph), "look": look_id,
-                "prompt_hash": hashlib.sha256(prompt.encode()).hexdigest(),
-                "spec_version": specs()["version"],
-                "model": graph["7"]["inputs"]["unet_name"],
-                "seed": graph["13"]["inputs"]["seed"]}
-        track.write_text(json.dumps(info, ensure_ascii=False))
-    checkpoint(info)
-    # 取历史的瞬时网络错误可恢复，复用原 GPU 任务。
-    deadline = time.monotonic() + 900
-    while True:
-        try:
-            entry = provider._wait(info["prompt_id"])
-            raw = provider._fetch_image(entry)
-            break
-        except (TimeoutError, OSError):
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(3)
-    raw.save(folder / "raw.png")
-    result = segment(raw)
-    result.save(folder / "person.png")
-    info["elapsed_seconds"] = round(time.monotonic() - started, 2)
-    return folder / "person.png", info
+    return image.crop(box) if crop else image

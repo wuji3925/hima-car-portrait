@@ -18,7 +18,13 @@
         "multi_reference",
         "transparent_output",
         "person_eval_only"
-      ]
+      ],
+      "person_output": {
+        "size": "1024x1536",
+        "transparent": true,
+        "format": "png"
+      },
+      "display_name": "火山方舟"
     },
     "qwen30_person": {
       "kind": "http_json",
@@ -44,7 +50,13 @@
       "supports": [
         "multi_reference",
         "person_eval_only"
-      ]
+      ],
+      "person_output": {
+        "size": "1024x1536",
+        "transparent": true,
+        "format": "png"
+      },
+      "display_name": "阿里云百炼"
     }
   }
 }
