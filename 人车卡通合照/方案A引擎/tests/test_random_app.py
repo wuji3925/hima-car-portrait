@@ -121,6 +121,7 @@ class RandomAppTests(unittest.TestCase):
                     with patch("generation.person_runner.get_provider") as factory:
                         adapter = factory.return_value
                         adapter.cfg = {"model": json.loads(row["choice"])["person_model"]}
+                        adapter.prompt.side_effect = lambda req: req.prompt
                         if route == "qwen30_person":
                             adapter.generate.side_effect = TimeoutError()
                             with self.assertRaises(TimeoutError):

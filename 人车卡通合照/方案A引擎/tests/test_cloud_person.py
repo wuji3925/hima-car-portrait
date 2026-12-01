@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
+from generation.person_runner import run_person
 
 from generation.contracts import GenerationRequest, ReferenceImage, ValidationFailed, ProviderUnavailable
 from generation.evaluate_person_api import get_provider, make_request, normalize_person
@@ -95,6 +96,44 @@ class CloudPersonTests(unittest.TestCase):
         self.assertEqual(crop.getpixel((24, 24)), (255, 255, 255))
         self.assertEqual(crop.getpixel((50, 30)), (255, 165, 0))
         self.assertEqual(crop.getpixel((150, 675)), (0, 0, 128))
+
+    def test_bailian_inline_response_and_person_layer(self):
+        source = io.BytesIO()
+        Image.new("RGB", (384, 512), "teal").save(source, "PNG")
+        figure = full_person().resize((1024, 1536))
+        white = Image.new("RGB", figure.size, "white")
+        white.paste(figure, mask=figure.getchannel("A"))
+        encoded = io.BytesIO()
+        white.save(encoded, "PNG")
+        response = json.dumps({"request_id": "test-image-1", "output": {"choices": [{
+            "message": {"content": [{"image": "data:image/png;base64," +
+                                     base64.b64encode(encoded.getvalue()).decode()}]}
+        }]}}).encode()
+        for purpose in ("bust_p1", "full_person"):
+            req = make_request(source.getvalue(), "M3", {}, cropped=True, purpose=purpose)
+            with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+                "DASHSCOPE_API_KEY": "test-only", "DASHSCOPE_WORKSPACE_ID": "llm-test",
+            }), patch("urllib.request.urlopen", return_value=io.BytesIO(response)) as send:
+                result, info = run_person(req, "qwen30_person", folder)
+                send.assert_called_once()
+                request = send.call_args.args[0]
+                self.assertEqual(request.full_url.split("/api")[0],
+                                 "https://llm-test.cn-beijing.maas.aliyuncs.com")
+                payload = json.loads(request.data)
+                self.assertEqual(payload["parameters"]["response_format"], "b64_json")
+                self.assertFalse(payload["parameters"]["prompt_extend"])
+                self.assertEqual(info["request_id"], "test-image-1")
+                content = payload["input"]["messages"][0]["content"]
+                self.assertEqual(content[0]["image"], req.references[0].data_url)
+                with Image.open(result) as image:
+                    if purpose == "full_person":
+                        self.assertIn("纯白底", content[1]["text"])
+                        self.assertEqual(info["alpha_source"], "white_matte")
+                        self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
+                    else:
+                        self.assertEqual(content[1]["text"], req.prompt)
+                        self.assertEqual(info["alpha_source"], "opaque")
+                        self.assertEqual(image.getchannel("A").getextrema(), (255, 255))
 
     def test_purpose_and_supported_output(self):
         with patch("generation.identity_person.identity_crop", return_value=Image.new("RGB", (96, 96))):

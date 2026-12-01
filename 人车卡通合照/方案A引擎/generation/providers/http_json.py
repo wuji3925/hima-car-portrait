@@ -10,6 +10,7 @@ import base64
 import io
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -49,28 +50,37 @@ class HttpJsonProvider(HeadGenerator):
         missing = [k for k in tpl.get_identifiers() if k not in values]
         if missing:
             raise ProviderUnavailable(f"{self.name}: endpoint 缺少变量 {missing}")
+        if any(not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", value)
+               for value in values.values()):
+            raise ProviderUnavailable(f"{self.name}: 业务空间 ID 须为域名中的单段标识")
         return tpl.substitute(**values)
+
+    def prompt(self, req: GenerationRequest) -> str:
+        if self.cfg.get("person_background") == "white_matte" and req.metadata.get("purpose") == "full_person":
+            return req.prompt.replace("透明底", "纯白底").replace("透明背景", "纯白背景")
+        return req.prompt
 
     def _content_values(self, req: GenerationRequest) -> dict:
         urls = [r.data_url for r in req.references]
         mode = self.cfg.get("content_mode", "messages")
         params = dict(self.cfg.get("parameters", {}))
         params.update(req.parameters or {})
+        prompt = self.prompt(req)
         values = {
             "model": self.cfg.get("model", ""),
-            "prompt_json": json.dumps(req.prompt, ensure_ascii=False),
+            "prompt_json": json.dumps(prompt, ensure_ascii=False),
             "parameters": json.dumps(params, ensure_ascii=False),
             "images": json.dumps(urls, ensure_ascii=False),
             "image_or_images": json.dumps(urls[0] if len(urls) == 1 else urls, ensure_ascii=False),
         }
         if mode == "messages":
-            content = [{"image": u} for u in urls] + [{"text": req.prompt}]
+            content = [{"image": u} for u in urls] + [{"text": prompt}]
             values["content"] = json.dumps(content, ensure_ascii=False)
         elif mode == "image_list":
             values["content"] = json.dumps([{"image": u} for u in urls], ensure_ascii=False)
         elif mode == "parts":
             parts = [{"inline_data": {"mime_type": "image/png", "data": u.split(",", 1)[-1]}}
-                     for u in urls] + [{"text": req.prompt}]
+                     for u in urls] + [{"text": prompt}]
             values["content"] = json.dumps(parts, ensure_ascii=False)
         else:
             raise ProviderUnavailable(f"{self.name}: 未知 content_mode {mode}")
@@ -101,20 +111,20 @@ class HttpJsonProvider(HeadGenerator):
         except (KeyError, IndexError, TypeError) as exc:
             raise TransportError(f"{self.name}: 响应缺少 {rule['path']}") from exc
         kind = rule.get("kind", "url")
-        if kind == "content_image":
+        if kind in ("content_image", "content_data_url"):
             if not isinstance(node, list):
                 raise TransportError(f"{self.name}: content 不是数组")
             url = next((p["image"] for p in node if isinstance(p, dict) and "image" in p), None)
             if not url:
                 raise TransportError(f"{self.name}: content 中没有图片")
+            if kind == "content_data_url":
+                if not isinstance(url, str) or not url.startswith("data:image/png;base64,"):
+                    raise TransportError(f"{self.name}: 返回值不是 PNG Data URL")
+                return self._image_from_base64(url)
         elif kind == "url":
             url = node if isinstance(node, str) else None
         elif kind == "b64":
-            raw = node.split(",", 1)[-1] if isinstance(node, str) and "," in node else node
-            try:
-                return Image.open(io.BytesIO(base64.b64decode(raw))).convert("RGBA")
-            except Exception as exc:
-                raise TransportError(f"{self.name}: base64 图片解码失败") from exc
+            return self._image_from_base64(node)
         else:
             raise ProviderUnavailable(f"{self.name}: 未知 response.kind {kind}")
         if not isinstance(url, str) or not url.startswith("https://"):
@@ -125,6 +135,13 @@ class HttpJsonProvider(HeadGenerator):
             return Image.open(io.BytesIO(payload)).convert("RGBA")
         except Exception as exc:
             raise TransportError(f"{self.name}: 结果图片无法解码") from exc
+
+    def _image_from_base64(self, value: str) -> Image.Image:
+        try:
+            encoded = value.split(",", 1)[-1]
+            return Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))).convert("RGBA")
+        except Exception as exc:
+            raise TransportError(f"{self.name}: base64 图片解码失败") from exc
 
     def generate(self, req: GenerationRequest) -> RawGeneration:
         if not self.available():
@@ -147,6 +164,10 @@ class HttpJsonProvider(HeadGenerator):
         image = self._image_from_response(data)
         alpha_source = "provider"
         if image.getchannel("A").getextrema() == (255, 255):
+            alpha_source = "opaque"
+        preserve_response = (self.cfg.get("person_background") == "white_matte"
+                             and req.metadata.get("purpose") in ("bust_p1", "bust_p2"))
+        if alpha_source == "opaque" and not preserve_response:
             # 仅对白底做本地抠图。其他不透明输出保留原样，由统一校验拒收。
             rgb = np.asarray(image.convert("RGB"))
             corners = rgb[[0, 0, -1, -1], [0, -1, 0, -1]]
@@ -158,9 +179,12 @@ class HttpJsonProvider(HeadGenerator):
                     alpha_source = "white_matte"
         latency = int((time.time() - started) * 1000)
         parts = urlsplit(endpoint)
+        request_id = data.get("request_id")
+        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id):
+            request_id = None
         return RawGeneration(
             image=image, provider=self.name, model=self.cfg.get("model", ""),
             latency_ms=latency, response_ref=f"{parts.netloc}{parts.path}",
             parameters={"alpha_source": alpha_source, "content_mode": self.cfg.get("content_mode"),
-                        "attempt": req.attempt},
+                        "attempt": req.attempt, "request_id": request_id},
         )

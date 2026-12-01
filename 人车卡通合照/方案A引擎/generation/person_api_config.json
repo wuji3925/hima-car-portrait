@@ -28,7 +28,7 @@
     },
     "qwen30_person": {
       "kind": "http_json",
-      "version": "person-eval-1",
+      "version": "person-eval-2",
       "endpoint": "https://${workspace}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
       "endpoint_vars": {
         "workspace": "DASHSCOPE_WORKSPACE_ID"
@@ -41,10 +41,11 @@
         "n": 1,
         "size": "1024*1536",
         "prompt_extend": false,
-        "watermark": false
+        "watermark": false,
+        "response_format": "b64_json"
       },
       "response": {
-        "kind": "content_image",
+        "kind": "content_data_url",
         "path": "output.choices.0.message.content"
       },
       "supports": [
@@ -56,7 +57,9 @@
         "transparent": true,
         "format": "png"
       },
-      "display_name": "阿里云百炼"
+      "display_name": "阿里云百炼",
+      "timeout_seconds": 600,
+      "person_background": "white_matte"
     }
   }
 }

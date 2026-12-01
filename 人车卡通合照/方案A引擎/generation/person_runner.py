@@ -87,7 +87,7 @@ def run_person(req, route, folder, *, expected_model=None):
     if expected_model is not None and model != expected_model:
         raise ValidationFailed("已选模型配置发生变化，请重新确认")
     provider.validate_output(req)
-    actual_prompt = provider.prompt(req) if asynchronous else req.prompt
+    actual_prompt = provider.prompt(req)
     key = {"provider": route, "model": model, "purpose": purpose, "look": req.look_id,
            "spec_version": req.spec_version, "reference_mode": req.metadata["reference_mode"],
            "prompt_version": req.metadata["prompt_version"], "prompt_hash": req.prompt_hash,
@@ -119,6 +119,8 @@ def run_person(req, route, folder, *, expected_model=None):
             response = provider.generate(req)
             raw = response.image
             info["alpha_source"] = response.parameters.get("alpha_source")
+            if response.parameters.get("request_id"):
+                info["request_id"] = response.parameters["request_id"]
         info["latency_ms"] = round((time.monotonic() - start) * 1000)
         # 将输出与其来源作为一个文件发布，保证两者能一起恢复。
         meta = PngImagePlugin.PngInfo()
