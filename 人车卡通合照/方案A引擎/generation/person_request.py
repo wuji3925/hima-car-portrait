@@ -23,8 +23,9 @@ def provider_configs():
 PROVIDERS = tuple(provider_configs())
 PROMPT_VERSION = "cartoon-person-cloud-1"
 HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
-PHOTO_PROMPT_VERSION = "cartoon-person-6"
-PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": PHOTO_PROMPT_VERSION,
+LEGACY_PHOTO_VERSION = "cartoon-person-6"
+PHOTO_PROMPT_VERSION = "cartoon-person-7"
+PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": LEGACY_PHOTO_VERSION,
                    "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
 BUST_PROMPTS = {
     "bust_p1": "将这张照片中的本人画成可爱、柔和明亮的立体卡通半身肖像。保留原照中人物的脸型、眉眼、发际线和发型，沿用原照的头部朝向、表情和服装。单人，透明背景。",
@@ -80,7 +81,7 @@ def body_below_head_reference(manifest, look_id):
     return plate
 
 
-def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *, cropped=False, purpose="full_person"):
+def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *, cropped=False, purpose="full_person", prompt_version=None):
     from .identity_person import body_reference, identity_crop
 
     specs = person.specs()
@@ -94,6 +95,11 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
         raise ValueError("未知人物用途")
     if purpose != "full_person" and reference_mode != "photo_only":
         raise ValueError("半身对照只接受自拍")
+    version = PROMPT_VERSIONS[reference_mode] if purpose == "full_person" else purpose
+    if prompt_version is not None and prompt_version != version:
+        if (purpose, reference_mode, prompt_version) != ("full_person", "photo_only", LEGACY_PHOTO_VERSION):
+            raise ValueError("无法复现该人物提示词版本")
+        version = prompt_version
     photo = (hp.decode_photo(photo_bytes) if cropped or reference_mode == "full"
              else identity_crop(photo_bytes, require_single=True))
     photo.thumbnail((1536, 1536))
@@ -112,6 +118,20 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
         prompt = BUST_PROMPTS[purpose]
     elif reference_mode in ("full", "headless"):
         prompt = baseline_prompt(instruction, reference_mode)
+    elif version == PHOTO_PROMPT_VERSION:
+        action = instruction.replace("照参考图", "").replace("参考图里的", "")
+        prompt = (
+            "把照片中这个人做成一尊本人能认出的立体卡通小像。把照片当作头部造型稿，从发顶到下巴逐形转绘。"
+            "先定头发的外边线和贴近头皮的厚度，沿发际线、鬓角和额前发梢分出头发与皮肤；"
+            "原照哪里露出额头，成图就露出哪里。发丝可以归组，发长、分缝方向和额前疏密照原样。"
+            "按原脸的长宽、颧颊到下巴的收束画脸；以两眼内角为定位，保留眉峰、眼裂的宽高与走向，"
+            "以及鼻翼、嘴角相对瞳孔的位置。转头和轻笑时沿用这张脸的骨相和五官大小。"
+            + ("眼部按本套穿搭处理。" if look_id == "M5" else "眼周照自拍转绘，保留可见的眉眼、遮挡及配饰细节。")
+            + "整颗头等比放大到全身约三分之一，用头身反差表现可爱；脸部用细腻哑光、柔和侧光和自然阴影塑形。"
+            "从颈部往下重新设计，自拍中的衣领、衣服和姿势全部换成以下穿搭和动作。"
+            + action
+            + "头、颈、手共享肤色和光向，领口自然包住颈根。透明底竖幅，单人全身，发顶与鞋底完整留边，无车辆、道具或投影。"
+        )
     else:
         instruction = instruction.replace("照参考图", "").replace("参考图里的", "")
         prompt = (
@@ -128,7 +148,7 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
         photo_bytes=photo_bytes, look_id=look_id,
         spec_version=specs["version"],
         output={"size": "1024x1536", "transparent": True, "format": "png"},
-        parameters={}, metadata={"purpose": purpose, "prompt_version": (PROMPT_VERSIONS[reference_mode] if purpose == "full_person" else purpose),
+        parameters={}, metadata={"purpose": purpose, "prompt_version": version,
                                   "reference_mode": reference_mode,
                                   "photo_sha256": digest(photo_bytes)},
     )

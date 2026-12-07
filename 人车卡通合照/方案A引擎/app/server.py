@@ -141,12 +141,10 @@ def finish_job(job):
             layer = ComfyPerson().collect(info["prompt_id"])
             layer.crop(layer.getchannel("A").getbbox()).save(result)
     else:
-        if choice.get("prompt_version", PHOTO_PROMPT_VERSION) != PHOTO_PROMPT_VERSION:
-            raise ValueError("人物设计已更新，请重新提交")
         cropped = ROOT / (job["photo"] + ".png")
         source = cropped if cropped.exists() else ROOT / (job["photo"] + ".jpg")
         req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
-                           cropped=cropped.exists())
+                           cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
         result, info = run_person(req, route, folder, expected_model=choice.get("person_model"))
     update(job["id"], "composing")
     composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
