@@ -1,8 +1,17 @@
 # 随机合照手机测试版
 
-用户上传单人照片并选男/女，服务端抽取兼容的车型、已放行车色、场景和整人造型，固定本次结果后串行生图。男装 M1/M3/M5，女装 F1/F2/F4。随机车型当前覆盖有站位且有已放行车色的享界 G9、尊界 S800 Grand Design。全色库存继续保留审核状态。
+用户上传单人照片，自选男性 M3 街头棒球装或女性 F1 通勤西装。固定本次造型，从兼容库存抽取已放行车型、车色和场景。桌面页显示当前地址的二维码，手机扫码进入同一制作页。
 
-在仓库根安装引擎 requirements.txt，然后运行
+12 月 9 日的公网测试采用火山方舟 Seedream 5.5。服务端预先设置 ARK_API_KEY，在仓库根运行以下命令。Mac 网页服务与网络需保持在线。
+
+```sh
+HIMA_PERSON_PROVIDER=seedream55_person .venv/bin/python scripts/start-test-site.py
+```
+
+照片经过单脸检测与裁切，模型只接收一张身份参考。两种造型共享头脸、发型、饰品和画风要求，服装与动作由 person_specs.json 的 full_outfit 字段提供。模板人物、车辆和背景均不提交给模型。价格以账户实际调用记录为准。
+
+
+如需使用历史 ComfyUI 本地研发路径，在仓库根安装引擎 requirements.txt，然后运行
 
 ```sh
 COMFYUI_BASE_URL=http://100.75.128.77:8188 python 人车卡通合照/方案A引擎/app/server.py --port 8791
@@ -10,7 +19,7 @@ COMFYUI_BASE_URL=http://100.75.128.77:8188 python 人车卡通合照/方案A引�
 
 浏览器打开 http://127.0.0.1:8791 。固定测试入口为 https://macbook-pro.tail3e86e9.ts.net 。入口通过 Mac 的 Tailscale Funnel 443 转发到本机网页。首次需要在 Tailscale 官方账户开通 Funnel 和 HTTPS，随后在仓库根运行项目 Python 执行 scripts/start-test-site.py；网页已在运行时加 --reuse-app。此启动脚本默认使用固定入口，临时 quick tunnel 可通过 --entry quick 选择。
 
-Mac 与 Windows 生图机仍需保持在线，Funnel 的后台配置会保留，网页进程需单独启动。11 月 18 日曾观察到旧 quick tunnel 域名在公共 DNS 返回 NXDOMAIN，即使 cloudflared 进程仍在运行。该临时入口保留作备用。仅本地 /api/config 成功或 tailscale funnel status 显示开启还不足以验证公网可用，应按公共 DNS 解析到的入口 IP 实测 HTTPS，保持原域名的证书校验与 Host。
+仅 ComfyUI 路径需要 Mac 与 Windows 生图机同时在线，Funnel 的后台配置会保留，网页进程需单独启动。11 月 18 日曾观察到旧 quick tunnel 域名在公共 DNS 返回 NXDOMAIN，即使 cloudflared 进程仍在运行。该临时入口保留作备用。仅本地 /api/config 成功或 tailscale funnel status 显示开启还不足以验证公网可用，应按公共 DNS 解析到的入口 IP 实测 HTTPS，保持原域名的证书校验与 Host。
 
 若 Mac 开启系统 HTTP 代理，而默认浏览器或 Python 请求失败、直连成功，可将上述固定域名加入当前网络的代理例外。本次已保留既有例外项并仅加入该域名。手机未开启 Tailscale 的公网访问已由用户确认通过。
 

@@ -114,11 +114,13 @@ def clean():
             db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
 
 
+WEB_LOOKS = {"男": "M3", "女": "F1"}
+
+
 def choose(gender):
-    candidates = [lid for lid, spec in person.specs()["looks"].items() if spec["gender"] == gender]
-    if not candidates:
+    look = WEB_LOOKS.get(gender)
+    if not look:
         raise ValueError("请选择男生或女生")
-    look = secrets.choice(candidates)
     vehicles = [(mid, color) for mid, model in MANIFEST["vehicles"].items()
                 if mid in MANIFEST["looks"][look]["适配"]
                 for color, variant in model["variants"].items() if variant["accepted"]]
@@ -277,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             route = active_route()
             return self.json(200, {"mode": ROUTES[route], "consent": consent_id(route),
-                "looks": person.specs()["looks"], "photo_minutes": 30, "result_hours": 24})
+                "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
             tid = path.rsplit("/", 1)[-1].removesuffix(".png")
             if not re.fullmatch("[a-f0-9]{32}", tid):

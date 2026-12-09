@@ -22,7 +22,7 @@ function clearPhoto() {
   $("preview").removeAttribute("src");
   $("photo").value = "";
   $("uploadText").textContent = "选择一张自拍";
-  $("uploadHint").textContent = "单人正脸，光线明亮";
+  $("uploadHint").textContent = "发顶、五官和常戴饰品清晰可见";
   forgetRequest();
 }
 function screen(name) {
