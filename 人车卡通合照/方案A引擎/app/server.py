@@ -26,10 +26,27 @@ ENGINE = APP.parent
 sys.path.insert(0, str(ENGINE))
 import build_manifest as mf
 import compose
-import head_pipeline as hp
 import labeling
 import qa
 from generation import person
+from generation.identity_person import identity_crop
+from generation.person_request import make_request, provider_configs, PHOTO_PROMPT_VERSION
+from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission
+from generation.contracts import TransportError
+
+ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs().items()}}
+
+
+def active_route():
+    route = os.getenv("HIMA_PERSON_PROVIDER", "comfyui")
+    if route not in ROUTES:
+        raise ValueError("人物服务配置有误")
+    return route
+
+
+def consent_id(route):
+    return "photo-use-v2/" + route
+
 
 ROOT = APP / "results"
 ROOT.mkdir(exist_ok=True)
@@ -74,7 +91,8 @@ def clean():
             active = db.execute("SELECT 1 FROM jobs WHERE photo=? AND stage IN ('queued','generating','composing')",
                                 (row["id"],)).fetchone()
             if not active:
-                (ROOT / (row["id"] + ".jpg")).unlink(missing_ok=True)
+                for suffix in (".jpg", ".png"):
+                    (ROOT / (row["id"] + suffix)).unlink(missing_ok=True)
                 db.execute("DELETE FROM photos WHERE id=?", (row["id"],))
         for row in db.execute("SELECT id FROM jobs WHERE expires<?", (now,)).fetchall():
             import shutil
@@ -101,50 +119,82 @@ def choose(gender):
             "person_spec_version": person.specs()["version"]}
 
 
+def finish_job(job):
+    folder = ROOT / job["id"]
+    folder.mkdir(exist_ok=True)
+    choice = json.loads(job["choice"])
+    look = choice["look"]
+    if (choice["manifest_version"] != MANIFEST["generated_at"]
+            or choice["person_spec_version"] != person.specs()["version"]):
+        raise ValueError("创作素材已更新，请重新提交")
+    route = choice.get("provider", "comfyui")
+    if route != "comfyui" and choice.get("consent") != consent_id(route):
+        raise ValueError("缺少该服务的照片使用授权")
+    update(job["id"], "generating")
+    old_track = folder / "remote.json"
+    if old_track.exists() and "provider" not in choice:
+        # 旧任务只能取回原私有绘图机的结果。
+        info = json.loads(old_track.read_text())
+        info["provider"] = "comfyui"
+        result = folder / "person.png"
+        if not result.exists():
+            layer = ComfyPerson().collect(info["prompt_id"])
+            layer.crop(layer.getchannel("A").getbbox()).save(result)
+    else:
+        cropped = ROOT / (job["photo"] + ".png")
+        source = cropped if cropped.exists() else ROOT / (job["photo"] + ".jpg")
+        req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
+                           cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
+        result, info = run_person(req, route, folder, expected_model=choice.get("person_model"))
+    update(job["id"], "composing")
+    composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
+                               look_id=look, background=choice["background"], person_override=result)
+    report = qa.verify(composed, MANIFEST["rules"])
+    if report["verdict"] != "PASS":
+        raise ValueError("作品校验未通过")
+    report["person_review"] = {"identity": "未评审", "style": "未评审", "pose": "未评审"}
+    (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
+    metadata = labeling.build_metadata(composed.combo)
+    metadata.update(AIGC_PersonSpecVersion=choice["person_spec_version"], AIGC_Provider=info["provider"],
+                    AIGC_Model=info["model"], AIGC_PromptHash=info.get("sent_prompt_hash", info["prompt_hash"]))
+    labeling.save_png(composed.image, folder / "poster.png", metadata)
+    update(job["id"], "done")
+
+
+def process_next():
+    clean()
+    with connection() as db:
+        row = db.execute("SELECT * FROM jobs WHERE stage='queued' ORDER BY created LIMIT 1").fetchone()
+    if not row:
+        return False
+    job = dict(row)
+    state = ROOT / job["id"] / "generation.json"
+    try:
+        try:
+            finish_job(job)
+        except (TimeoutError, OSError, TransportError):
+            # 仅重取已知任务或重做本地合成。同步提交状态不明时不能再发。
+            if not state.exists() or json.loads(state.read_text())["stage"] not in ("submitted", "ready"):
+                raise
+            finish_job(job)
+    except Exception as exc:
+        stage = json.loads(state.read_text())["stage"] if state.exists() else None
+        unknown = isinstance(exc, UnconfirmedSubmission) or stage == "submitting"
+        message = ("绘图服务接单状态待核对，已停止重复提交。"
+                   if unknown else "这次创作中断，请重新试一次")
+        update(job["id"], "failed", error=message, diagnostics=json.dumps(
+            {"error_type": type(exc).__name__, "call_stage": stage}))
+    return True
+
+
 def work():
     while True:
-        job = None
         try:
-            clean()
-            with connection() as db:
-                row = db.execute("SELECT * FROM jobs WHERE stage='queued' ORDER BY created LIMIT 1").fetchone()
-            if not row:
+            if not process_next():
                 WAKE.wait(3)
                 WAKE.clear()
-                continue
-            job = dict(row)
-            folder = ROOT / job["id"]
-            folder.mkdir(exist_ok=True)
-            choice = json.loads(job["choice"])
-            look = choice["look"]
-            if (choice["manifest_version"] != MANIFEST["generated_at"]
-                    or choice["person_spec_version"] != person.specs()["version"]):
-                raise ValueError("创作素材已更新，请重新提交")
-            update(job["id"], "generating")
-            photo = (ROOT / (job["photo"] + ".jpg")).read_bytes()
-            result = folder / "person.png"
-            if not result.exists():
-                result, info = person.generate(photo, look, MANIFEST, folder,
-                    lambda info: update(job["id"], "generating", diagnostics=json.dumps(info)))
-            update(job["id"], "composing")
-            composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
-                look_id=look, background=choice["background"], person_override=result)
-            report = qa.verify(composed, MANIFEST["rules"])
-            if report["verdict"] != "PASS":
-                raise ValueError("作品校验未通过，请换一套再试")
-            (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
-            metadata = labeling.build_metadata(composed.combo)
-            metadata["AIGC_PersonSpecVersion"] = person.specs()["version"]
-            provenance = json.loads((folder / "remote.json").read_text())
-            metadata["AIGC_Provider"] = "comfyui"
-            metadata["AIGC_Model"] = provenance["model"]
-            metadata["AIGC_PromptHash"] = provenance["prompt_hash"]
-            labeling.save_png(composed.image, folder / "poster.png", metadata)
-            update(job["id"], "done")
-        except Exception as exc:
+        except Exception:
             traceback.print_exc()
-            if job:
-                update(job["id"], "failed", error="这次创作中断，请重新试一次")
             time.sleep(1)
 
 
@@ -203,7 +253,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/cover.jpg":
             return self.send(200, "image/jpeg", (APP / "assets/cover.jpg").read_bytes())
         if path == "/api/config":
-            return self.json(200, {"mode": "ComfyUI 体验版",
+            route = active_route()
+            return self.json(200, {"mode": ROUTES[route], "consent": consent_id(route),
                 "looks": person.specs()["looks"], "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
             tid = path.rsplit("/", 1)[-1].removesuffix(".png")
@@ -245,11 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if path == "/api/photos":
                 raw = base64.b64decode(data["image"].split(",", 1)[1], validate=True)
-                photo = hp.decode_photo(raw)
-                # 首版使用单人正面照片，先检出清晰面部再接收。
-                import numpy as np
-                hp.detect_face(np.asarray(photo))
-                photo.thumbnail((1600, 1600))
+                photo = identity_crop(raw, require_single=True)
                 pid = uuid.uuid4().hex
                 with SUBMIT_LOCK:
                     with connection() as db:
@@ -257,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
                         total = db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
                         if count >= 10 or total >= 100:
                             return self.json(429, {"error": "照片上传较多，请稍后再来"})
-                        photo.save(ROOT / (pid + ".jpg"), "JPEG", quality=93)
+                        photo.save(ROOT / (pid + ".png"), "PNG")
                         db.execute("INSERT INTO photos VALUES (?,?,?)", (pid, self.session, time.time()))
                 return self.json(200, {"photo_id": pid})
             if path == "/api/tasks":
@@ -278,7 +325,12 @@ class Handler(BaseHTTPRequestHandler):
                                      (self.session, time.time() - 1800)).fetchone()[0]
                     if active >= 12 or own >= 6:
                         return self.json(429, {"error": "创作任务较多，请稍后再试"})
+                    route = active_route()
+                    if data.get("consent") != consent_id(route):
+                        raise ValueError("请刷新并确认当前绘图服务的照片使用说明")
                     choice = choose(data.get("gender"))
+                    choice.update(provider=route, person_model=route_model(route), consent=consent_id(route), reference_mode="photo_only",
+                                  prompt_version=PHOTO_PROMPT_VERSION)
                     tid = uuid.uuid4().hex
                     db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?)",
                         (tid, self.session, key, photo["id"], time.time(), time.time() + RESULT_TTL,

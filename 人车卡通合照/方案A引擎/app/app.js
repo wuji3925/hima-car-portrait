@@ -12,9 +12,15 @@ document.querySelectorAll("[name=gender]").forEach((input) => {
     sessionStorage.setItem("gender", input.value),
   );
 });
-$("consent").checked = sessionStorage.getItem("photoConsent") === "yes";
+let consentId;
+fetch("/api/config").then(response => response.json()).then(config => {
+  consentId = config.consent;
+  $("service").textContent = config.mode;
+  $("consent").disabled = false;
+  $("consent").checked = sessionStorage.getItem("photoConsent") === consentId;
+}).catch(() => fail("未能读取绘图服务，请刷新页面"));
 $("consent").addEventListener("change", () => {
-  sessionStorage.setItem("photoConsent", $("consent").checked ? "yes" : "no");
+  sessionStorage.setItem("photoConsent", $("consent").checked ? consentId : "");
 });
 function screen(name) {
   ["create", "processing", "result"].forEach(
@@ -95,6 +101,7 @@ async function submit(event) {
   try {
     const response = await post("/api/tasks", {
       photo_id: photoId,
+      consent: consentId,
       gender: document.querySelector("[name=gender]:checked").value,
       request_id: requestId,
     });
