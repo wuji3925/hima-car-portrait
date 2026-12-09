@@ -24,7 +24,7 @@ PROVIDERS = tuple(provider_configs())
 PROMPT_VERSION = "cartoon-person-cloud-1"
 HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
 LEGACY_PHOTO_VERSION = "cartoon-person-6"
-PHOTO_PROMPT_VERSION = "cartoon-person-7"
+PHOTO_PROMPT_VERSION = "cartoon-person-8"
 PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": LEGACY_PHOTO_VERSION,
                    "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
 BUST_PROMPTS = {
@@ -97,7 +97,8 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
         raise ValueError("半身对照只接受自拍")
     version = PROMPT_VERSIONS[reference_mode] if purpose == "full_person" else purpose
     if prompt_version is not None and prompt_version != version:
-        if (purpose, reference_mode, prompt_version) != ("full_person", "photo_only", LEGACY_PHOTO_VERSION):
+        if ((purpose, reference_mode) != ("full_person", "photo_only")
+                or prompt_version not in (LEGACY_PHOTO_VERSION, "cartoon-person-7")):
             raise ValueError("无法复现该人物提示词版本")
         version = prompt_version
     photo = (hp.decode_photo(photo_bytes) if cropped or reference_mode == "full"
@@ -119,6 +120,16 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
     elif reference_mode in ("full", "headless"):
         prompt = baseline_prompt(instruction, reference_mode)
     elif version == PHOTO_PROMPT_VERSION:
+        action = instruction.replace("照参考图", "").replace("参考图里的", "")
+        prompt = "\n\n".join((
+            "参考图只用于确定这个人的头部和面部。保留从发顶到下巴的整体轮廓：照着原发型画出发长、"
+            "贴头或蓬松的程度、发际线和露出的额头。照着原脸保留脸型、眉眼的形状与间距、鼻形和唇形。"
+            + ("" if look_id == "M5" else "眼部配饰按原照的有无与形状绘制。"),
+            "将同一个人画成柔和明亮的立体卡通角色，约三头身。用整颗头相对身体的大小表现可爱，"
+            "五官保持本人比例。用柔和侧光表现脸颊和衣料的体积。透明底，竖幅单人全身，发顶到鞋底留边。",
+            "颈部以下按以下设计绘制，替换自拍中的衣服和姿势。" + action,
+        ))
+    elif version == "cartoon-person-7":
         action = instruction.replace("照参考图", "").replace("参考图里的", "")
         prompt = (
             "把照片中这个人做成一尊本人能认出的立体卡通小像。把照片当作头部造型稿，从发顶到下巴逐形转绘。"

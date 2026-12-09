@@ -30,11 +30,17 @@ class CloudPersonTests(unittest.TestCase):
         photo = Image.new("RGB", (64, 64), "gray")
         with patch("generation.identity_person.identity_crop", return_value=photo):
             old = make_request(b"sample", "M3", {}, prompt_version="cartoon-person-6")
+            previous = make_request(b"sample", "M3", {}, prompt_version="cartoon-person-7")
             current = make_request(b"sample", "M3", {})
             with self.assertRaises(ValueError):
                 make_request(b"sample", "M3", {}, prompt_version="unknown")
         self.assertEqual(old.prompt_hash, "79a420284b7071abbcb3a287b29de21acd699409d4ea29a92abdb6d5f4b8d124")
-        self.assertEqual(current.metadata["prompt_version"], "cartoon-person-7")
+        self.assertEqual(previous.prompt_hash, "bf7c9bce37048f6c949f97353674be8b5257e034eeb4d06c571520520416c3d7")
+        self.assertEqual(current.metadata["prompt_version"], "cartoon-person-8")
+        identity, style, outfit = current.prompt.split("\n\n")
+        self.assertIn("参考图只用于", identity)
+        self.assertIn("立体卡通", style)
+        self.assertIn("另一脚轻交叠", outfit)
         self.assertNotEqual(old.prompt_hash, current.prompt_hash)
 
     def test_headless_request_never_loads_full_template_face(self):
