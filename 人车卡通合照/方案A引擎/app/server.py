@@ -14,10 +14,14 @@ import threading
 import time
 import traceback
 import uuid
+from functools import lru_cache
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+
+import cv2
+import numpy as np
 
 from PIL import Image
 
@@ -60,6 +64,16 @@ STAGES = {"queued": "等待创作", "generating": "正在绘制你的角色",
           "composing": "正在搭配爱车和风景", "done": "你的合照好了", "failed": "这次没能完成"}
 
 
+@lru_cache(maxsize=8)
+def entry_qr(origin):
+    modules = cv2.QRCodeEncoder_create().encode(origin + "/")
+    padded = np.pad(modules, 4, constant_values=255)
+    pixels = padded.repeat(8, axis=0).repeat(8, axis=1)
+    out = io.BytesIO()
+    Image.fromarray(pixels).convert("1").save(out, "PNG")
+    return out.getvalue()
+
+
 def connection():
     db = sqlite3.connect(DB, timeout=20)
     db.row_factory = sqlite3.Row
@@ -100,11 +114,13 @@ def clean():
             db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
 
 
+WEB_LOOKS = {"男": "M3", "女": "F1"}
+
+
 def choose(gender):
-    candidates = [lid for lid, spec in person.specs()["looks"].items() if spec["gender"] == gender]
-    if not candidates:
+    look = WEB_LOOKS.get(gender)
+    if not look:
         raise ValueError("请选择男生或女生")
-    look = secrets.choice(candidates)
     vehicles = [(mid, color) for mid, model in MANIFEST["vehicles"].items()
                 if mid in MANIFEST["looks"][look]["适配"]
                 for color, variant in model["variants"].items() if variant["accepted"]]
@@ -248,6 +264,14 @@ class Handler(BaseHTTPRequestHandler):
         if path in static:
             name, mime = static[path]
             return self.send(200, mime, (APP / name).read_bytes())
+        if path == "/entry-qr.png":
+            host = self.headers.get("Host", "")
+            if len(host) > 255 or not re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", host):
+                return self.json(400, {"error": "入口地址无效"})
+            scheme = parse_qs(urlsplit(self.path).query).get("scheme", ["https"])[0]
+            if scheme not in ("http", "https"):
+                return self.json(400, {"error": "入口协议无效"})
+            return self.send(200, "image/png", entry_qr(scheme + "://" + host))
         if path == "/favicon.ico":
             return self.send(204, "image/x-icon", b"")
         if path == "/cover.jpg":
@@ -255,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             route = active_route()
             return self.json(200, {"mode": ROUTES[route], "consent": consent_id(route),
-                "looks": person.specs()["looks"], "photo_minutes": 30, "result_hours": 24})
+                "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
             tid = path.rsplit("/", 1)[-1].removesuffix(".png")
             if not re.fullmatch("[a-f0-9]{32}", tid):

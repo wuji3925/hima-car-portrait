@@ -24,7 +24,7 @@ PROVIDERS = tuple(provider_configs())
 PROMPT_VERSION = "cartoon-person-cloud-1"
 HEADLESS_VERSION = "cartoon-person-cloud-2-headless"
 LEGACY_PHOTO_VERSION = "cartoon-person-6"
-PHOTO_PROMPT_VERSION = "cartoon-person-8"
+PHOTO_PROMPT_VERSION = "cartoon-person-9"
 PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": LEGACY_PHOTO_VERSION,
                    "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
 BUST_PROMPTS = {
@@ -98,7 +98,7 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
     version = PROMPT_VERSIONS[reference_mode] if purpose == "full_person" else purpose
     if prompt_version is not None and prompt_version != version:
         if ((purpose, reference_mode) != ("full_person", "photo_only")
-                or prompt_version not in (LEGACY_PHOTO_VERSION, "cartoon-person-7")):
+                or prompt_version not in (LEGACY_PHOTO_VERSION, "cartoon-person-7", "cartoon-person-8")):
             raise ValueError("无法复现该人物提示词版本")
         version = prompt_version
     photo = (hp.decode_photo(photo_bytes) if cropped or reference_mode == "full"
@@ -120,6 +120,19 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
     elif reference_mode in ("full", "headless"):
         prompt = baseline_prompt(instruction, reference_mode)
     elif version == PHOTO_PROMPT_VERSION:
+        look = specs["looks"][look_id]
+        outfit = look.get("full_outfit", instruction).replace("照参考图", "").replace("参考图里的", "")
+        accessories = ("眼部配饰按本套穿搭处理。" if look_id == "M5" else
+                       "眼镜、耳饰和发饰只绘制自拍可见的款式，保留形状、颜色和佩戴位置。")
+        prompt = "\n\n".join((
+            "参考图只用于头部。用自拍中这个人自己的脸型、下颌线、眉形、眼裂、鼻尖和嘴唇作画，"
+            "保留各自的大小与间距。沿照片描出头发与背景、头发与额头的两条边界，保留发色、"
+            "长短、疏密、分缝与鬓角，露出的额头和耳朵按原样保留。" + accessories,
+            "柔和明亮的立体卡通，约三头身。可爱感来自头身比例，头内各部分沿用自拍比例。"
+            "自然侧光，衣料和皮肤有体积。画一位完整人物，头顶至鞋底留边，透明底，无车辆与背景。",
+            "颈部以下按本套造型重绘。" + outfit,
+        ))
+    elif version == "cartoon-person-8":
         action = instruction.replace("照参考图", "").replace("参考图里的", "")
         prompt = "\n\n".join((
             "参考图只用于确定这个人的头部和面部。保留从发顶到下巴的整体轮廓：照着原发型画出发长、"

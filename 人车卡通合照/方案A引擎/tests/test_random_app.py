@@ -172,13 +172,14 @@ class RandomAppTests(unittest.TestCase):
             self.assertEqual(report["verdict"], "PASS")
             self.assertEqual(report["measurements"]["mismatched_pixels"], 0)
 
-    def test_six_looks_have_compatible_choices(self):
+    def test_web_gender_routes_have_compatible_choices(self):
         manifest = mf.load_or_build()
         self.assertEqual(len(person.specs()["looks"]), 6)
         for gender in ("男", "女"):
             choices = [app.choose(gender) for _ in range(30)]
             for choice in choices:
                 look, model, color = choice["look"], choice["model"], choice["color"]
+                self.assertEqual(look, {"男": "M3", "女": "F1"}[gender])
                 self.assertEqual(person.specs()["looks"][look]["gender"], gender)
                 self.assertIn(model, manifest["looks"][look]["适配"])
                 self.assertTrue(manifest["vehicles"][model]["variants"][color]["accepted"])
