@@ -1,5 +1,8 @@
 # 交接：ComfyUI 端接力任务卡
 
+> 历史 Windows 交接记录。当前 H5 使用火山方舟；InstantID 独立实验进度归 [GitHub #7](https://github.com/wuji3925/hima-car-portrait/issues/7)。
+
+
 > 这份文档是给**另一台装有 ComfyUI 的电脑上的 WorkBuddy** 看的。
 > 它没有本会话上下文，请把它当作唯一任务说明。读完再动手，不要重新设计架构。
 
