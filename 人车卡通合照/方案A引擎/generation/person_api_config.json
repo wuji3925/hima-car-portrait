@@ -1,5 +1,9 @@
 {
-  "status": "experimental_not_live",
+  "access": {
+    "evaluation": ["seedream55_person", "qwen30_person"],
+    "web_trial": ["seedream55_person", "qwen30_person"],
+    "consumer": []
+  },
   "providers": {
     "seedream55_person": {
       "kind": "http_json",
@@ -16,8 +20,7 @@
       },
       "supports": [
         "multi_reference",
-        "transparent_output",
-        "person_eval_only"
+        "transparent_output"
       ],
       "person_output": {
         "size": "1024x1536",
@@ -49,8 +52,7 @@
         "path": "output.choices.0.message.content"
       },
       "supports": [
-        "multi_reference",
-        "person_eval_only"
+        "multi_reference"
       ],
       "person_output": {
         "size": "1024x1536",

@@ -8,7 +8,8 @@ from PIL import Image, ImageOps, PngImagePlugin
 
 from . import person, registry
 from .paths import GENERATION
-from .person_request import digest, get_provider, normalize_person
+from .person_request import (digest, from_portrait_request, get_provider, normalize_person,
+                             pending_review)
 from .contracts import ProviderUnavailable, ValidationFailed
 
 
@@ -73,20 +74,8 @@ def route_model(route):
     return get_provider(route).cfg["model"]
 
 
-def run_person(req, route, folder, *, expected_model=None):
-    """同步服务直接生成；异步服务先持久化编号，再按编号获取结果。"""
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    state = folder / "generation.json"
-    raw_path = folder / "raw_person.png"
+def request_key(req, route, model, provider):
     purpose = req.metadata["purpose"]
-    result = folder / ("person.png" if purpose == "full_person" else "bust.png")
-    asynchronous = route in ASYNC_BACKENDS
-    provider = ASYNC_BACKENDS[route]() if asynchronous else get_provider(route)
-    model = provider.model if asynchronous else provider.cfg["model"]
-    if expected_model is not None and model != expected_model:
-        raise ValidationFailed("已选模型配置发生变化，请重新确认")
-    provider.validate_output(req)
     actual_prompt = provider.prompt(req)
     key = {"provider": route, "model": model, "purpose": purpose, "look": req.look_id,
            "spec_version": req.spec_version, "reference_mode": req.metadata["reference_mode"],
@@ -94,14 +83,62 @@ def run_person(req, route, folder, *, expected_model=None):
            "sent_prompt_hash": digest(actual_prompt.encode()),
            "inputs": [[r.role, digest(base64.b64decode(r.data_url.split(",", 1)[1]))] for r in req.references],
            "output": req.output}
+    if "parent" in req.metadata:
+        key["parent"] = req.metadata["parent"]
+    return key
+
+
+def reviewed_portrait(req, route, folder):
+    """单独启动第二阶段，逐项复核第一阶段的请求、回图和人工结论。"""
+    if req.metadata["purpose"] != "identity_portrait" or route in ASYNC_BACKENDS:
+        raise ValidationFailed("只允许在线身份肖像进入第二阶段")
+    provider = get_provider(route)
+    key = request_key(req, route, provider.cfg["model"], provider)
+    folder = Path(folder)
+    info = json.loads((folder / "generation.json").read_text(encoding="utf-8"))
+    if info.get("stage") != "ready" or any(info.get(k) != v for k, v in key.items()):
+        raise ValidationFailed("肖像来源、自拍裁切、造型或模型不匹配")
+    portrait = (folder / "portrait.png").read_bytes()
+    review = json.loads((folder / "review.json").read_text(encoding="utf-8"))
+    if digest(portrait) != info.get("result_sha256") or review.get("result_sha256") != digest(portrait):
+        raise ValidationFailed("肖像文件与评审记录不匹配")
+    for field, default in pending_review("identity_portrait").items():
+        if default != "不适用" and review.get(field) != "通过":
+            raise ValidationFailed("肖像的本人辨识、发型、配饰和画风需要逐项通过")
+    source = {k: info[k] for k in ("provider", "model", "inputs", "prompt_version",
+                                   "sent_prompt_hash", "result_sha256")}
+    source["review_sha256"] = digest(json.dumps(review, sort_keys=True).encode())
+    return from_portrait_request(portrait, req.look_id, source)
+
+
+def run_person(req, route, folder, *, expected_model=None):
+    """同步服务直接生成；异步服务先持久化编号，再按编号获取结果。"""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    state = folder / "generation.json"
+    raw_path = folder / "raw_person.png"
+    purpose = req.metadata["purpose"]
+    result = folder / {"full_person": "person.png", "identity_portrait": "portrait.png",
+                       "bust_p1": "bust.png", "bust_p2": "bust.png"}[purpose]
+    asynchronous = route in ASYNC_BACKENDS
+    provider = ASYNC_BACKENDS[route]() if asynchronous else get_provider(route)
+    model = provider.model if asynchronous else provider.cfg["model"]
+    if expected_model is not None and model != expected_model:
+        raise ValidationFailed("已选模型配置发生变化，请重新确认")
+    provider.validate_output(req)
+    key = request_key(req, route, model, provider)
     info = dict(key)
     if state.exists():
         info = json.loads(state.read_text())
         if any(info.get(k) != v for k, v in key.items()):
             raise ValidationFailed("任务输入或模型版本已变化，不能复用旧调用")
         if info["stage"] == "ready" and result.is_file():
+            if "result_sha256" in info and digest(result.read_bytes()) != info["result_sha256"]:
+                raise ValidationFailed("已有输出内容发生变化")
             return result, info
     if not raw_path.exists():
+        if info.get("stage") == "ready":
+            raise ValidationFailed("已有回图丢失，停止重新提交")
         if info.get("stage") == "submitting":
             raise UnconfirmedSubmission("服务可能已接收任务，停止重复提交")
         start = time.monotonic()
@@ -134,10 +171,12 @@ def run_person(req, route, folder, *, expected_model=None):
             raise ValidationFailed("人物图层来源不匹配")
         if raw.size != tuple(map(int, req.output["size"].split("x"))):
             raise ValidationFailed("服务回图尺寸与人物画布不一致")
+        if purpose == "identity_portrait" and not raw.convert("RGBA").getchannel("A").getbbox():
+            raise ValidationFailed("肖像回图为空")
         layer = normalize_person(raw) if purpose == "full_person" else raw.convert("RGBA")
     tmp = result.with_suffix(".tmp")
     layer.save(tmp, "PNG")
     tmp.replace(result)
-    info.update(stage="ready")
+    info.update(stage="ready", result_sha256=digest(result.read_bytes()))
     write_state(state, info)
     return result, info
