@@ -1,0 +1,63 @@
+{
+  "M3": {
+    "source": {
+      "身体": "c2b5a4be0f3097ccd8dbe15c033f9442b5f44a5fbb25e29b4f526ac0c48f74c8",
+      "示例头部": "b7bcf43561f55303dd8454a3aa8edd95feda40857415f6c4bc06d3b8d8ca4095"
+    },
+    "size": [
+      250,
+      599
+    ],
+    "offset": [
+      167,
+      56
+    ],
+    "placed": [
+      434,
+      1040
+    ],
+    "body_at": [
+      9,
+      169
+    ],
+    "files": {
+      "T02.png": "9447f3b7fedd3e6df79b9f536ff2902342cd21348e1b3fd8a0ea0de833c7c1a4",
+      "T03.png": "4fe0b474fa8bf1bd3bfe1ac5f2515a84882e2f82a543fc9479100cfea92c27bd",
+      "T04.png": "f3841b663ed034ef69ebf6ddb982eddcf17ba7a7ce64116f857c701e6f1214f7",
+      "T05.png": "d03274c08a46b8c25997a4003adb7430711f1a629402125621b6c0dc44479942",
+      "body-mask.png": "ec621560e4df5f539fb41197774186d8a98ca00bdb3fa63339786f02fae6e962",
+      "check.png": "d48230e9316a911dcd018e6f2c66b31d0c2ffc85eb4e67593b1154a9b86e1475"
+    }
+  },
+  "F2": {
+    "source": {
+      "身体": "0ae2f3fcefe22df490a292eed480163d01a9e34256fde64ec3cb2681ddc7f85f",
+      "示例头部": "fcd82d9732cc69636ca2a098599fa7e8a066b6ae315801c4f6ef23767c5fd3ae",
+      "人物母图": "eaee5492561b89cd0d060a5a57be6d61bd7b757219b33ab39a8acce2dc615781"
+    },
+    "size": [
+      578,
+      1514
+    ],
+    "offset": [
+      185,
+      56
+    ],
+    "placed": [
+      397,
+      1040
+    ],
+    "body_at": [
+      0,
+      386
+    ],
+    "files": {
+      "T02.png": "f5880b714dd18cebaa64198d31239058b947d374ca41f6423ad18f3036a96fe5",
+      "T03.png": "0767dc571b127c8deb8a54e224cb8b2116e98c40b1da9449b7780aabb27b695a",
+      "T04.png": "78356b8b9f7316fd160093d4c4398ef68a2b89cbb62772a9e2fb29d0c29704a4",
+      "T05.png": "ad071882e76d0a2ec38149ba420787f9d9bc30e68359742e9ae2acb2843714af",
+      "body-mask.png": "4c6e5261a18e0cebe6154126064dea420582b32da645bb66411ea47e4f6da7cc",
+      "check.png": "ae347e785748199809e32d26865c1f74cd58ab460f732f1a79acc57ce6d9160c"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>人物参考实验室 · 人车旅行照相馆</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ef;color:#252723;font:15px/1.6 system-ui,"PingFang SC",sans-serif}main{max-width:1360px;margin:auto;padding:32px 4vw 64px}header,.flex,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}header{border-bottom:1px solid #d6d6ce;padding-bottom:18px;margin-bottom:30px}small,.tag{font-size:12px;letter-spacing:.07em;color:#6a6d66}.tag{font-weight:700;color:#246456}h1{font-size:clamp(26px,3vw,40px);letter-spacing:-.04em;line-height:1.2;margin:7px 0 12px}h2{font-size:19px}p{margin:6px 0 16px;color:#60655e}button,select,label{background:white;color:inherit;padding:10px 14px;border:1px solid #dcded6;border-radius:10px;font:inherit;cursor:pointer}button:hover,label:hover{border-color:#23725e}button.primary{background:#135849;color:white;border-color:transparent}input{accent-color:#155d4d}label:has(:checked){background:#e8f3ec;border-color:#8abca9}.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}article,details,.panel{background:white;border-radius:16px;border:1px solid #e4e5df;padding:16px;margin:6px 0 20px}article{padding:10px;min-width:0}article img,.review img{width:100%;aspect-ratio:2/3;object-fit:contain;display:block;cursor:zoom-in}article b{display:block;text-align:center;font-size:14px;padding:6px 0}nav{justify-content:flex-start;margin:16px 0}strong{color:#135849}pre{white-space:pre-wrap;font:14px/1.8 system-ui;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}dialog{border:0;border-radius:16px;padding:12px}dialog::backdrop{background:#10171aca}dialog img{max-width:86vw;max-height:83vh;display:block}dialog button{position:absolute;right:10px;top:10px}.review{display:grid;gap:10px;grid-template-columns:1fr 1fr 1fr 2fr}.review img{height:300px;aspect-ratio:auto}.review div{text-align:center}.scores{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.scores label{padding:4px 8px;font-size:13px}.scores select{padding:4px}output{color:#126750;font-weight:bold}#count{font-size:21px}.muted{opacity:.48}
+@media(max-width:780px){main{padding:22px 14px}.cards,.review{grid-template-columns:1fr 1fr}.review img{height:210px}article{margin:2px 0}.panel{margin-top:20px}button,select,label{font-size:14px;padding:8px}nav{gap:6px}header{margin-bottom:20px}}
+</style>
+<main>
+<header><span class="tag">人车旅行照相馆　/　ROUTE A</span><small id="mode"></small></header>
+<div class="flex"><div><h1 id="title"></h1><p id="sub"></p></div><button class="primary" id="export"></button></div>
+<div id="body"></div>
+</main>
+<dialog><button onclick="this.parentNode.close()">关闭</button><img alt="大图"></dialog>
+<script>
+const {protocol:p,config:c,results,models}=/*LAB_DATA*/;
+const $=id=>document.getElementById(id);
+const img=(url,alt)=>'<img src="'+url+'" alt="'+alt+'">';
+const dialog=document.querySelector("dialog");
+document.addEventListener("click",event=>{if(event.target.tagName==="IMG"&&!dialog.open){dialog.querySelector("img").src=event.target.src;dialog.showModal()}else if(event.target===dialog)dialog.close()});
+function save(data,name){
+ const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+ link.download=name+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+function setup(){
+ $("mode").textContent="01　/　参考图实验 · 本地预演";
+ $("title").textContent="同一套动作，哪种参考更像本人？";
+ $("sub").textContent="固定裁切、指令、造型与车景。每次只换第二张参考图。点击图片放大。";
+ $("export").textContent="导出实验配置";
+ const labels=(key,options)=>Object.entries(options).map(([v,name])=>'<label><input type="checkbox" name="'+key+'" value="'+v+'" '+(c[key].includes(v)?"checked":"")+'>'+v+' · '+name+'</label>').join("");
+ $("body").innerHTML='<div class="panel"><div class="flex"><div><select id="model">'+Object.entries(models).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("")+'</select>　<select id="repeat">'+[1,2,3].map(n=>'<option value="'+n+'">每组 '+n+' 次</option>').join("")+'</select></div><strong id="count"></strong></div><nav>'+labels("looks",Object.fromEntries(Object.entries(p.looks).map(([k,v])=>[k,v.name])))+'</nav><nav>'+labels("groups",p.groups)+'</nav><small>每款绑定一份自拍。T01 不传第二张图。导出配置不会发图或扣费。叠图只供校对。</small></div><div id="gallery"></div>';
+ $("model").value=c.provider;$("repeat").value=c.repeat;
+ function update(){
+  for(const key of ["looks","groups"])c[key]=Array.from(document.querySelectorAll('input[name="'+key+'"]:checked'),e=>e.value);
+  c.provider=$("model").value;c.repeat=Number($("repeat").value);
+  const count=c.looks.length*c.groups.length*c.repeat;
+  $("count").textContent=count+" 次计划调用 · "+(2*count-(c.groups.includes("T01")?c.looks.length*c.repeat:0))+" 张输入";
+  $("export").disabled=!count;
+  $("gallery").innerHTML=c.looks.map(l=>'<h2>'+l+'　'+p.looks[l].name+'</h2><div class="cards">'+["T02","T03","T04","T05","check"].map(t=>'<article class="'+(t=="check"||c.groups.includes(t)?"":"muted")+'">'+img('references/'+l+'/'+t+'.png',l+t)+'<b>'+(p.groups[t]?t+'　'+p.groups[t]:"关节叠图 · 仅校对")+'</b></article>').join("")+'</div><details><summary>查看 '+l+' 实发指令预览</summary><pre id="'+l+'"></pre></details>').join("");
+  for(const l of c.looks){const prompt=[p.identity,p.style,p.looks[l].action].join("\n\n");$(l).textContent=c.provider==="qwen30_person"?prompt.replaceAll("透明底","纯白底"):prompt}
+ }
+ $("body").onchange=update;$("export").onclick=()=>save(c,"reference-plan");update();
+}
+function report(){
+ $("mode").textContent="私有评审　/　"+models[c.provider];$("title").textContent="同条件出图对照";
+ $("sub").textContent="按造型独立评分。本人辨识单列，综合分仅用于比较。关闭前请导出。";
+ $("export").textContent="导出评审记录";
+ const scores={};
+ for(const r of results){
+  const box=document.createElement("section");box.className="panel";$("body").append(box);
+  const slots={"identity.png":"实发自拍裁切","style_pose.png":"第二参考","raw_person.png":"适配器回图","poster.png":"固定车景合照"};
+  box.innerHTML='<h2>'+r.id+'　'+p.groups[r.group]+' · '+r.status+'</h2><div class="review">'+Object.entries(slots).map(([k,n])=>'<div>'+n+(r.assets.includes(k)?img(r.id+'/'+k,n):'<p>—</p>')+'</div>').join("")+'</div><details><summary>实发指令及来源</summary><pre></pre></details>';
+  box.querySelector("pre").textContent=r.prompt+"\n"+JSON.stringify({source:r.source,error:r.error,vehicle:r.vehicle_qa?.measurements},null,2);
+  if(r.error)continue;
+  const bar=document.createElement("div");bar.className="scores";box.append(bar);
+  bar.innerHTML=Object.entries(p.weights).map(([k,w])=>'<label>'+k+' '+w+'% <select><option value="">未审</option>'+[0,1,2,3,4,5].map(x=>'<option>'+x+'</option>').join("")+'</select></label>').join("")+'<output></output>';
+  bar.onchange=()=>{const v=Array.from(bar.querySelectorAll("select"),e=>e.value===""?null:Number(e.value));
+   const total=v.includes(null)?null:Math.round(v.reduce((a,b,i)=>a+b*Object.values(p.weights)[i]/5,0));
+   scores[r.id]={scores:Object.fromEntries(Object.keys(p.weights).map((k,i)=>[k,v[i]])),total};
+   bar.querySelector("output").textContent=total===null?"未评完":"本人 "+v[0]+"/5　综合 "+total+"/100";
+  };bar.onchange()
+ }
+ $("export").onclick=()=>save({config:c,scores},"reviews")
+}
+if(results)report();else setup();
+</script></html>

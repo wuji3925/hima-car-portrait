@@ -1,0 +1,7 @@
+{
+  "version": "reference-v1",
+  "provider": "seedream55_person",
+  "looks": ["M3","F2"],
+  "groups": ["T01","T02","T03","T04","T05"],
+  "repeat": 2
+}
