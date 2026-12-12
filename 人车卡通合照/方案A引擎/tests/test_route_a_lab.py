@@ -1,0 +1,109 @@
+"""Transport stub: no external requests, credentials or personal test photos."""
+
+import base64
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from generation import route_a_lab as lab
+from PIL import Image, ImageOps
+
+
+class RouteALab(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(lab, "PRIVATE", self.root))
+        self.enterContext(patch.dict(os.environ, ARK_API_KEY="offline-test-only"))
+        self.http = self.enterContext(patch("urllib.request.urlopen", side_effect=self.reply))
+        self.photo = self.root / "fixture.png"
+        Image.new("RGB", (128, 128), "teal").save(self.photo)
+        self.crop = self.enterContext(
+            patch(
+                "generation.identity_person.identity_crop", return_value=Image.new("RGB", (96, 96), "teal")
+            )
+        )
+        self.flags = [
+            "--execute",
+            "--m3",
+            str(self.photo),
+            "--f2",
+            str(self.photo),
+            "--run-id",
+            "offline",
+            "--max-calls",
+            "20",
+            "--budget-fen",
+            "2000",
+            "--unit-fen",
+            "100",
+        ]
+        self.enterContext(patch("sys.stderr", new=io.StringIO()))
+        self.enterContext(patch("sys.stdout", new=io.StringIO()))
+
+    @staticmethod
+    def reply(req, **kwargs):
+        data = json.loads(req.data)
+        look = "M3" if "棒球夹克" in data["prompt"] else "F2"
+        # Test silhouette only. A simple masked dummy cannot be mistaken for model evidence.
+        with Image.open(lab.LAB / "references" / look / "T02.png") as plate:
+            mask = plate.convert("L").point(lambda x: 0 if x > 249 else 255)
+        fake = Image.new("RGBA", mask.size, "#42a690")
+        fake.putalpha(mask)
+        buf = io.BytesIO()
+        ImageOps.pad(fake, (1024, 1536)).save(buf, "PNG")
+        return io.BytesIO(
+            json.dumps({"data": [{"b64_json": base64.b64encode(buf.getvalue()).decode()}]}).encode()
+        )
+
+    def test_default_matrix(self):
+        self.assertEqual(lab.main(self.flags), 0)
+        self.assertEqual(self.crop.call_count, 2)
+        self.assertEqual(self.http.call_count, 20)
+        folder = self.root / "offline"
+        rows = lab.read(folder / "report.json")["results"]
+        self.assertEqual(len(rows), 20)
+        self.assertIn("待人工评审", (folder / "index.html").read_text())
+        self.assertEqual(sum(len(r["source"]["inputs"]) for r in rows), 36)
+        for look in ("M3", "F2"):
+            group = [r for r in rows if r["look"] == look]
+            self.assertEqual(len({r["prompt"] for r in group}), 1)
+            self.assertEqual(len({r["source"]["inputs"][0][1] for r in group}), 1)
+            self.assertEqual(len({r["source"]["inputs"][1][1] for r in group if r["group"] != "T01"}), 4)
+            for row in group:
+                self.assertEqual(row["vehicle_qa"]["measurements"]["mismatched_pixels"], 0)
+                self.assertTrue((folder / row["id"] / "poster.png").is_file())
+                self.assertEqual(row["source"]["sent_prompt_hash"], lab.digest(row["prompt"].encode()))
+        with self.assertRaises(SystemExit):
+            lab.main(self.flags)
+        self.assertEqual(self.http.call_count, 20)
+
+    def test_limit_and_unknown_order(self):
+        for flag in ("--max-calls", "--budget-fen"):
+            with self.assertRaises(SystemExit):
+                lab.main(self.flags + [flag, "1"])
+        self.http.assert_not_called()
+        self.http.side_effect = TimeoutError()
+        self.assertEqual(lab.main(self.flags), 1)
+        self.http.assert_called_once()
+        self.assertEqual(lab.read(self.root / "offline/report.json")["results"][0]["status"], "已停止")
+
+    def test_assets_and_scope(self):
+        for look in ("M3", "F2"):
+            folder = lab.LAB / "references" / look
+            with Image.open(folder / "body-mask.png") as mask, Image.open(folder / "T03.png") as body:
+                self.assertGreater(mask.getbbox()[1], 300)
+                self.assertEqual(body.crop((0, 0, 768, 300)).getextrema(), ((255, 255),) * 3)
+            self.assertIsNone(lab.reference(look, "T01"))
+        for key, value in [
+            ("groups", ["T01", "T01"]),
+            ("looks", ["F1"]),
+            ("provider", "comfyui"),
+            ("repeat", 4),
+        ]:
+            with self.assertRaises(ValueError):
+                lab.matrix(dict(lab.read(lab.DEFAULT), **{key: value}))
+        self.http.assert_not_called()
