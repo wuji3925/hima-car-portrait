@@ -96,6 +96,15 @@ def render(folder, config, results=None):
     (folder / "index.html").write_text(template.replace("/*LAB_DATA*/", payload), encoding="utf-8")
 
 
+def save_poster(manifest, look, layer, case, info):
+    poster = compose.compose(manifest, **SCENE, look_id=look, person_override=layer)
+    check = qa.verify(poster, manifest["rules"])
+    if check["verdict"] != "PASS":
+        raise ValueError("车身检查未通过")
+    labeling.save_person_poster(poster, case / "poster.png", info, info["spec_version"])
+    return check
+
+
 def execute(config, args):
     cases = matrix(config)
     provider = get_provider(config["provider"])
@@ -178,12 +187,7 @@ def execute(config, args):
             row["source"] = info
             if info["sent_prompt_hash"] != digest(sent.encode()):
                 raise ValueError("实发提示词发生变化")
-            poster = compose.compose(manifest, **SCENE, look_id=look, person_override=layer)
-            check = qa.verify(poster, manifest["rules"])
-            row["vehicle_qa"] = check
-            if check["verdict"] != "PASS":
-                raise ValueError("车身检查未通过")
-            labeling.save_person_poster(poster, case / "poster.png", info, info["spec_version"])
+            row["vehicle_qa"] = save_poster(manifest, look, layer, case, info)
             row["status"] = "待人工评审"
         except Exception as exc:  # noqa: BLE001 - 不将第三方异常正文中的私有信息写入报告
             row.update(status="已停止", error=type(exc).__name__)

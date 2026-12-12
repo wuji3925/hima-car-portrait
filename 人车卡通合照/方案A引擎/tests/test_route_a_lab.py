@@ -107,3 +107,58 @@ class RouteALab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 lab.matrix(dict(lab.read(lab.DEFAULT), **{key: value}))
         self.http.assert_not_called()
+
+    def test_t03_stages(self):
+        from generation import t03_identity as trial
+        from generation.contracts import ValidationFailed
+
+        config = self.root / "config.json"
+        lab.write_state(config, dict(lab.read(lab.DEFAULT), groups=["T03"], repeat=1))
+        self.assertEqual(lab.main(self.flags + ["--config", str(config)]), 0)
+        self.http.reset_mock()
+        base = self.root / "offline"
+        folder = self.root / "compare"
+        flags = ["--baseline", str(base), "--run-id", "compare"]
+        execute = ["--execute", "--max-calls", "8", "--budget-fen", "144"]
+        self.assertEqual(trial.main(flags), 0)
+        self.assertFalse(folder.exists())
+        with self.assertRaises(SystemExit):
+            trial.main(flags + execute + ["--budget-fen", "143"])
+        self.http.assert_not_called()
+        self.assertEqual(trial.main(flags + execute), 0)
+        with self.assertRaises(FileExistsError):
+            trial.main(flags + execute)
+        self.assertEqual(self.http.call_count, 8)
+        portraits = lab.read(folder / "plan.json")["portraits"]
+        self.assertEqual(len({r["sent_prompt_hash"] for r in portraits.values()}), 2)
+        self.assertTrue(all(len(r["inputs"]) == 1 for r in portraits.values()))
+        for look in trial.LOOKS:
+            selected = f"{look}-edit-1"
+            path = folder / selected / "review.json"
+            review = lab.read(path)
+            self.assertEqual(review["hair"], "未评审")
+            args = flags + ["--select", selected, "--execute", "--max-calls", "2", "--budget-fen", "46"]
+            with self.assertRaises(ValidationFailed):
+                trial.main(args)
+            # Only a synthetic coloured silhouette in the isolated HTTP stub.
+            review.update(identity="通过", accessories="通过", style="通过")
+            lab.write_state(path, review)
+            with self.assertRaises(ValidationFailed):
+                trial.main(args)
+            lab.write_state(path, dict(review, hair="通过"))
+            self.assertEqual(trial.main(args), 0)
+            with self.assertRaises(FileExistsError):
+                trial.main(args)
+            previous = lab.read(base / f"{look}-T03-1" / "generation.json")
+            for n in (1, 2):
+                case = folder / f"{look}-full" / f"{look}-T03-{n}"
+                info = lab.read(case / "generation.json")
+                self.assertEqual(info["parent"]["result_sha256"], review["result_sha256"])
+                self.assertEqual(info["sent_prompt_hash"], previous["sent_prompt_hash"])
+                self.assertEqual(info["inputs"][1:], previous["inputs"][1:])
+                self.assertNotEqual(info["inputs"][0], previous["inputs"][0])
+                self.assertEqual(lab.read(case / "vehicle_qa.json")["measurements"]["mismatched_pixels"], 0)
+        (base / "M3-T03-1/style_pose.png").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            trial.main(flags + execute + ["--run-id", "next"])
+        self.assertEqual(self.http.call_count, 12)

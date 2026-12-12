@@ -105,7 +105,9 @@ def resolve_version(purpose, reference_mode, look_id, prompt_version=None):
 
     if purpose not in ("full_person", "identity_portrait", *BUST_PROMPTS):
         raise ValueError("未知人物用途")
-    if (purpose == "identity_portrait" or prompt_version == HEADLESS_V9) and look_id not in ("M3", "F1"):
+    if purpose == "identity_portrait" and look_id not in ("M3", "F1", "F2"):
+        raise ValueError("肖像对照仅支持 M3、F1 和 F2")
+    if prompt_version == HEADLESS_V9 and look_id not in ("M3", "F1"):
         raise ValueError("新对照仅支持已核对的 M3 与 F1")
     if purpose != "full_person" and reference_mode != "photo_only":
         raise ValueError("肖像对照只接受自拍")
