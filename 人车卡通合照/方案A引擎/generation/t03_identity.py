@@ -72,6 +72,8 @@ def main(argv=None):
     plan = {"portraits": keys, "baseline": {look: key for look, (_, key) in bases.items()}}
     target = folder
     if args.select is not None:
+        if (folder / "geometry-v1").exists():
+            raise ValueError("该批次已用于几何诊断，禁止追加全身调用")
         if args.select not in cases or lab.read(folder / "plan.json") != plan:
             raise ValueError("所选样本或批次不匹配")
         chosen = cases[args.select]

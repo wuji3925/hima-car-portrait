@@ -118,7 +118,10 @@ def make(manifest, look):
 
 if __name__ == "__main__":
     manifest = mf.load_or_build()
-    index = {look: make(manifest, look) for look in POINTS}
+    # A targeted build must leave historical renderings untouched.
+    index = json.loads((REF / "index.json").read_text()) if sys.argv[1:] else {}
+    for look in sys.argv[1:] or POINTS:
+        index[look] = make(manifest, look)
     (REF / "index.json").write_text(
         json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

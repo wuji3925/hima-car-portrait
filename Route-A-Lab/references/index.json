@@ -59,5 +59,36 @@
       "body-mask.png": "4c6e5261a18e0cebe6154126064dea420582b32da645bb66411ea47e4f6da7cc",
       "check.png": "ae347e785748199809e32d26865c1f74cd58ab460f732f1a79acc57ce6d9160c"
     }
+  },
+  "F1": {
+    "source": {
+      "身体": "e041300fd7108c0ce0a2746d08d54cad58164ef66f9ba98ed4b75dc4d47c51ac",
+      "示例头部": "18c7dc0ab90bd95c29afe22c95fb3801803964c076eb152f8762a46a9e440c48",
+      "人物母图": "6130147828bf73ecb79fee2ce2c963d4dad71e6aaec88023cd8fbc54c8be9352"
+    },
+    "size": [
+      815,
+      1527
+    ],
+    "offset": [
+      106,
+      56
+    ],
+    "placed": [
+      555,
+      1040
+    ],
+    "body_at": [
+      0,
+      360
+    ],
+    "files": {
+      "T02.png": "07a3c06299f562b002760a650ca11a95ec2019581dc031bb9e159d2cc2131a86",
+      "T03.png": "a644e42b5f67564f7826d6ad0506fc1e40f2f5ea521b7f377522bff48f21dee6",
+      "T04.png": "9e237cd4a0957989d35ce136b098a752658369a7e47b9e60672e3267e7408e90",
+      "T05.png": "1998444aea9d39ac913ab0e82447b467fdc976155e49f51e3fd783037b808d33",
+      "body-mask.png": "54bf605cba79917964c1c93ee04cd9a29f74cfd7218f62337d72f6e661c60ac5",
+      "check.png": "44dd167275690d2c6880be16db60bb47da5271c02339daea31a1d288cdf78436"
+    }
   }
 }

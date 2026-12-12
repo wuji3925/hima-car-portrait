@@ -162,3 +162,60 @@ class RouteALab(unittest.TestCase):
         with self.assertRaises(ValueError):
             trial.main(flags + execute + ["--run-id", "next"])
         self.assertEqual(self.http.call_count, 12)
+
+    def test_geometry(self):
+        from generation import geometry_trial as trial
+        from generation import t03_identity as old
+        config = self.root / "config.json"
+        lab.write_state(config, dict(lab.read(lab.DEFAULT), groups=["T03"], repeat=1))
+        self.assertEqual(lab.main(self.flags + ["--config", str(config)]), 0)
+        base = self.root / "offline"
+        folder = self.root / "previous"
+        args = ["--baseline", str(base), "--run-id", "previous",
+                "--execute", "--max-calls", "8", "--budget-fen", "144"]
+        self.assertEqual(old.main(args), 0)
+        scope = dict(version="geometry-v1", hair="测试纹理。", target="F1", max_calls=4,
+                     remaining_fen=92, fictional_candidate="F2-edit-1", diagnostic_only=True)
+        self.http.reset_mock()
+        for override in [dict(remaining_fen=76), dict(max_calls=3), dict(target="F2"),
+                         dict(diagnostic_only=False), dict(fictional_candidate="M3-edit-1")]:
+            with self.assertRaises(ValueError):
+                trial.run(folder, base, dict(scope, **override), True)
+        self.assertEqual(trial.run(folder, base, scope), 0)
+        self.http.assert_not_called()
+        self.assertEqual(trial.run(folder, base, scope, True), 0)
+        root = folder / "geometry-v1"
+        keys = lab.read(root / "plan.json")["cases"]
+        self.assertEqual(keys["H3-1"], keys["H3-2"])
+        self.assertNotEqual(keys["H4"]["prompt_hash"], keys["H3-1"]["prompt_hash"])
+        self.assertEqual(keys["F-T03"]["look"], "F1")
+        self.assertEqual(keys["F-T03"]["parent"]["look"], "F2")
+        self.assertEqual(keys["F-T03"]["inputs"][1][0], "style_pose")
+        self.assertEqual(lab.read(root / "F-T03/vehicle_qa.json")["verdict"], "PASS")
+        self.assertEqual(lab.read(folder / "F2-edit-1/review.json")["identity"], "未评审")
+        with self.assertRaises(ValueError):
+            trial.run(folder, base, scope, True)
+        with self.assertRaises(ValueError):
+            old.main(args + ["--select", "F2-edit-1"])
+        self.assertEqual(self.http.call_count, 4)
+
+    def test_control_plates(self):
+        with Image.open(lab.LAB / "references/F1/T03.png") as suit:
+            self.assertEqual(suit.crop((0, 0, 768, 298)).getextrema(), ((255, 255),) * 3)
+        for look in ("M3", "F1"):
+            for mode in ("T02", "T03", "T04", "T05"):
+                self.assertEqual(lab.reference(look, mode).role, "style_pose")
+        self.http.assert_not_called()
+
+    def test_local_hair_controls(self):
+        import runpy
+        from PIL import ImageDraw
+        extract = runpy.run_path(str(lab.LAB / "scripts/hair_control.py"))["extract"]
+        im = Image.new("RGB", (100, 90), "white")
+        with self.assertRaises(ValueError):
+            extract(im, (0, 0, 100, 90), 90)
+        ImageDraw.Draw(im).ellipse((10, 10, 80, 45), fill="#333333")
+        group = extract(im, (0, 0, 100, 90), 90)
+        self.assertEqual(group["mask"].getbbox(), (10, 10, 81, 46))
+        self.assertEqual(group["R1"].tobytes(), im.tobytes())
+        self.http.assert_not_called()

@@ -2,6 +2,7 @@
 
 import json
 import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -90,6 +91,8 @@ def sections(name, rows):
 
 
 for look, points in json.loads((ROOT / "pose.json").read_text()).items():
+    if "--" in sys.argv and look not in sys.argv[sys.argv.index("--") + 1:]:
+        continue
     for old in list(sc.objects):
         if old.type == "MESH":
             bpy.data.objects.remove(old, do_unlink=True)
@@ -139,6 +142,12 @@ for look, points in json.loads((ROOT / "pose.json").read_text()).items():
             [(137, 299, 0, 51, 39), (140, 323, 0, 57, 48), (142, 358, 0, 53, 44), (142, 370, 0, 32, 26)],
         )
         segment([112, 147, 0], "neck", 22, 19)
+    elif look == "F1":
+        sections("torso", [(257,369,0,42,44),(245,404,0,117,69),(254,477,0,137,92),
+                           (268,554,0,119,86),(283,672,0,89,82)])
+        sections("hips", [(283,641,0,90,79),(282,734,0,121,103),
+                          (280,788,0,133,101),(275,844,0,96,67)])
+        segment([245,311,0], "neck", 46, 43)
     else:
         sections(
             "torso",

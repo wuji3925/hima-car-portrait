@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Route A · 几何保持对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3ef;color:#163331;font:16px/1.75 -apple-system,"PingFang SC",sans-serif}main{max-width:1320px;margin:auto;padding:3vw}header,section{margin:20px 0;padding:clamp(16px,3vw,40px);border-radius:22px;background:white}header{background:#0f403b;color:#fff}h1{font-size:clamp(29px,4vw,49px);letter-spacing:-.02em;line-height:1.3}header small{color:#a1e5cb;letter-spacing:.1em}header a{color:white}a,summary{color:#006d59;text-underline-offset:4px;font-weight:600;cursor:pointer}nav{display:flex;gap:20px;flex-wrap:wrap}img{width:100%;display:block;object-fit:contain}h2{margin:0 0 16px}h3{margin:25px 0 8px}p{white-space:pre-line}article{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;font-size:14px}article img{height:240px;background:#f5f6f3;border-radius:12px;margin-bottom:8px}details{border-top:1px solid #cddad5;padding:12px 0}.scroll{overflow:auto}table{border-collapse:collapse;font-size:14px;width:100%;min-width:870px}td,th{padding:9px;border-bottom:1px solid #dae3df;text-align:left}th{background:#edf4f0}.mobile{max-width:390px;margin:auto}small{color:#586f68}pre{overflow:auto}footer{padding:16px 0}@media(max-width:720px){article{grid-template-columns:1fr 1fr}article img{height:180px}nav{gap:10px}}
+</style>
+<main><header><small>ROUTE A　 /　 GEOMETRY 01　 /　 2026.12.13　 ·　 私有研究</small>
+<h1>头发的形状，脸的画法</h1><p>{{model}}　 ·　 2 份样本　 ·　 12 次生成　 ·　 独立探索，未上线</p>
+<nav><a href="#men">男款几何</a><a href="#women">女款全身</a><a href="#data">逐次证据</a><a href="#prompt">实发指令</a><a href="#future">下一轮</a></nav></header>
+<section id="men"><h2>01　男款 · 分开改变发型描述和画风</h2><a href="male.png"><img src="male.png" alt="男款对照"></a>
+<p>{{male}}</p><small>点击大图查看原尺寸。H1 与 H2 有多处措辞差异，只作基线。H3 和 H4 均以 H2 为对照。未知随机种子会引入波动。</small></section>
+<section id="women"><h2>02　女款 · 检查第二次重绘</h2><a href="female.png"><img src="female.png" alt="女款从原图到海报"></a>
+<p>{{female}}</p><article><a href="identity.png"><img src="identity.png">实发图 1 · 肖像白底版</a><a href="style_pose.png"><img src="style_pose.png">实发图 2 · F1 身体</a><a href="person.png"><img src="person.png">透明人物图层</a><a href="poster.png"><img src="poster.png">完整海报</a></article>
+<h3>手机宽度预览</h3><img class="mobile" src="mobile.png" alt="390 像素预览"><p>自动技术检查　{{checks}}。图层经透明边裁切、等比缩放，由项目合成器叠入固定车景。预览按 390 px 宽离线缩放，未进行手机真机验收。</p></section>
+<section id="data"><h2>03　逐次证据</h2><article><a href="M3-original.png"><img src="M3-original.png">真人 A · 原始输入</a><a href="M3-input.png"><img src="M3-input.png">M3 · 实发裁切</a><a href="F2-original.png"><img src="F2-original.png">虚构女照 · 原始输入</a><a href="F2-input.png"><img src="F2-input.png">女款 · 实发裁切</a></article>
+<h3>女款第一阶段全部回图</h3><article>{{faces}}</article>
+<h3>点击编号查看回图</h3><p>以下为模型原始画布的解码像素，保留透明通道，报告副本移除了附加元数据。所有结果均为 1024 × 1536。逐张文字为 Codex 视觉观察，未代填人工评审。</p>
+<div class="scroll"><table><thead><tr><th>编号</th><th>提示词版本</th><th>输入数</th><th>秒</th><th>估算分</th><th>视觉观察</th></tr></thead><tbody>{{rows}}</tbody></table></div>
+<p>调用耗时合计 {{times}}。仅计算请求及适配器处理。{{billing}}</p>
+<a href="https://docs.volcengine.com/docs/ark/model-pricing?lang=zh">方舟计价依据</a>
+<h3>验收口径</h3><p>本人辨识 40% 为硬条件，画风与审美 25%，动作 15%，发型与配饰 10%，服装 10%。肖像不评动作和服装。真人本人盲认、产品方审美和分享意愿均待评，虚构女照只对照可见特征。未评不计零，未计算综合分。车身 QA 单列。</p></section>
+<section id="prompt"><h2>04　实发提示词与接口</h2><p>接口 POST /api/v3/images/generations。单图使用 image 字符串，多图按顺序发送 image 数组，均为 PNG data URL。未设置单张权重、蒙版、随机种子或姿态控制网络。H2 的“编辑”属于文字要求。未确认该版本支持固定种子，新增 4 次响应均未返回种子值。</p>
+{{prompts}}<details><summary>固定参数</summary><pre>{{wire}}</pre></details><a href="prompts.json">打开全部指令 JSON</a></section>
+<section id="future"><h2>05　下一轮 · 同源控制图</h2><a href="controls.png"><img src="controls.png"></a><p>{{next}}</p></section>
+<footer>仅供本机研究　·　含真人资料，未经授权勿转发或上传</footer></main></html>
