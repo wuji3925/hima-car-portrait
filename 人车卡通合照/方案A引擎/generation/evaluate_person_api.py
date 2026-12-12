@@ -2,24 +2,25 @@
 from __future__ import annotations
 
 import argparse
-import os
 import json
-import tempfile
+import os
+import re
 from pathlib import Path
 
 import build_manifest
 import compose
+import labeling
 import qa
 from . import person
 from .contracts import ValidationFailed
 from .paths import REPO
 
-from .person_request import (PROVIDERS, PROMPT_VERSIONS, REVIEWED_BODY_LOOKS, digest,
-                             get_provider, make_request, normalize_person)
-from .person_runner import run_person
+from .person_request import (PROVIDERS, PROMPT_VERSIONS, digest, get_provider, make_request,
+                             pending_review, resolve_version)
+from .person_runner import reviewed_portrait, run_person, write_state
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provider", choices=PROVIDERS, required=True)
     parser.add_argument("--photo", type=Path, action="append", required=True,
@@ -29,21 +30,58 @@ def main():
     parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
                         help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
-    parser.add_argument("--purpose", choices=("full_person", "bust_p1", "bust_p2"), default="full_person")
-    args = parser.parse_args()
-    if args.purpose != "full_person" and args.reference_mode != "photo_only":
-        parser.error("半身对照只接受自拍")
+    parser.add_argument("--purpose", choices=("full_person", "identity_portrait", "bust_p1", "bust_p2"),
+                        default="full_person")
+    parser.add_argument("--cropped", action="store_true", help="复用已检查的单人脸裁切，跳过二次检测")
+    parser.add_argument("--prompt-version", help="指定与用途、参考模式兼容的版本")
+    parser.add_argument("--from-portrait", type=Path, help="已通过评审的单个肖像案例目录")
+    parser.add_argument("--run-id", help="首次执行使用唯一批次名，禁止重复提交同批次")
+    parser.add_argument("--max-calls", type=int, help="本次命令获准的最大调用数")
+    args = parser.parse_args(argv)
     if not 1 <= args.repeat <= 3 or not all(p.is_file() for p in args.photo):
         parser.error("请核对照片路径；每组重复次数为 1 至 3")
     looks = list(dict.fromkeys(args.look or ["M3"]))
-    if args.reference_mode == "body_below_head" and any(look not in REVIEWED_BODY_LOOKS for look in looks):
-        parser.error("头部以下身体参考当前已审阅的穿搭为 M3")
+    if (args.purpose == "identity_portrait" or args.from_portrait) and (
+            len(looks) != 1 or looks[0] not in ("M3", "F1")):
+        parser.error("肖像实验每批只绑定一种造型 M3 或 F1")
+    count = len(args.photo) * len(looks) * args.repeat
+    if args.execute and (args.max_calls is None or count > args.max_calls):
+        parser.error("付费执行需明确 --max-calls 且计划不得超过上限")
+    output = REPO / "output" / "cloud_person_reviews"
     provider = get_provider(args.provider)
+    continuation = None
+    if args.from_portrait:
+        if (count != 1 or args.purpose != "full_person" or args.reference_mode != "photo_only"
+                or args.run_id or args.prompt_version):
+            parser.error("第二阶段限一张、一款、一次，沿用原批次并锁定版本")
+        parent = args.from_portrait.resolve()
+        if not parent.is_relative_to(output.resolve()):
+            parser.error("请选择评测输出下的肖像案例目录")
+        try:
+            source_bytes = args.photo[0].read_bytes()
+            original = make_request(source_bytes, looks[0], {}, cropped=args.cropped,
+                                    purpose="identity_portrait")
+            continuation = reviewed_portrait(original, args.provider, parent)
+        except (ValidationFailed, OSError, ValueError, AttributeError, KeyError) as exc:
+            parser.error(str(exc) if isinstance(exc, ValidationFailed) else "请核对肖像、原始输入或评审文件")
+        version = continuation.metadata["prompt_version"]
+        folder = parent / "continuation"
+    else:
+        if args.run_id and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.run_id):
+            parser.error("批次名限 1 至 64 个字母、数字、下划线或短横线")
+        if args.execute and not args.run_id:
+            parser.error("首次付费执行请指定 --run-id")
+        folder = output / (args.run_id or "preview")
+        try:
+            for look in looks:
+                version = resolve_version(args.purpose, args.reference_mode, look, args.prompt_version)
+        except ValueError as exc:
+            parser.error(str(exc))
     plan = {"provider": args.provider, "model": provider.cfg["model"],
-            "purpose": args.purpose, "prompt_version": (PROMPT_VERSIONS[args.reference_mode] if args.purpose == "full_person" else args.purpose),
-            "reference_mode": args.reference_mode, "looks": looks,
+            "purpose": args.purpose, "prompt_version": version, "cropped": args.cropped,
+            "reference_mode": "portrait_only" if continuation else args.reference_mode, "looks": looks,
             "input_images_per_request": 1 if args.reference_mode == "photo_only" else 2,
-            "photos": len(args.photo), "requests": len(args.photo) * len(looks) * args.repeat,
+            "photos": len(args.photo), "requests": count, "max_calls": args.max_calls,
             "credentials_present": provider.available(), "execute": args.execute}
     print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
     if not args.execute:
@@ -51,28 +89,32 @@ def main():
     if not provider.available():
         parser.error("缺少本机环境变量配置；本次 API 调用数为零")
     manifest = build_manifest.load_or_build()
-    output = REPO / "output" / "cloud_person_reviews"
-    output.mkdir(parents=True, exist_ok=True)
-    folder = Path(tempfile.mkdtemp(dir=output))
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    except FileExistsError:
+        parser.error("批次已存在，停止重复提交，请先核查已有记录")
     print(folder, flush=True)
     records = []
     for i, path in enumerate(args.photo, 1):
-        photo = path.read_bytes()
-        photo_hash = digest(photo)
         for look in looks:
-            req = make_request(photo, look, manifest, args.reference_mode, purpose=args.purpose)
+            req = continuation
             for repeat in range(1, args.repeat + 1):
                 case = f"P{i:02}_{look}_{repeat:02}"
-                record = {"case": case, "technical_pass": False,
-                          "style_review": "待审", "identity_review": "待审",
-                          "pose_review": "待审", "prompt_hash": req.prompt_hash,
-                          "reference_mode": args.reference_mode,
-                          "photo_sha256": photo_hash, "prompt": req.prompt}
+                record = {"case": case, "technical_pass": False}
                 try:
+                    if repeat == 1:
+                        photo = source_bytes if continuation else path.read_bytes()
+                        req = continuation or make_request(
+                            photo, look, manifest, args.reference_mode, purpose=args.purpose,
+                            cropped=args.cropped, prompt_version=version)
+                    record.update(prompt_hash=req.prompt_hash, prompt=req.prompt, photo_sha256=digest(photo),
+                                  reference_mode=req.metadata["reference_mode"])
                     case_dir = folder / case
-                    layer_path, info = run_person(req, args.provider, case_dir)
+                    layer_path, info = run_person(req, args.provider, case_dir, expected_model=plan["model"])
                     record.update(model=info["model"], latency_ms=info["latency_ms"], provenance=info,
-                                  image=str(layer_path.relative_to(folder)), technical_pass=True)
+                                  image=str(layer_path.relative_to(folder)), review_file=f"{case}/review.json")
+                    write_state(case_dir / "review.json", dict(pending_review(args.purpose),
+                                                               result_sha256=info["result_sha256"]))
                     if args.purpose == "full_person":
                         os.link(case_dir / "raw_person.png", folder / f"{case}_raw.png")
                         os.link(layer_path, folder / f"{case}_person.png")
@@ -80,16 +122,19 @@ def main():
                                                  background="茶卡盐湖", look_id=look,
                                                  person_override=layer_path)
                         check = qa.verify(poster, manifest["rules"])
-                        poster.image.save(folder / f"{case}_poster.png")
-                        record.update(technical_pass=check["verdict"] == "PASS", vehicle_qa=check)
+                        record["vehicle_qa"] = check
+                        if check["verdict"] != "PASS":
+                            raise ValidationFailed("车身校验失败")
+                        labeling.save_person_poster(poster, folder / f"{case}_poster.png",
+                                                    info, info["spec_version"])
+                    record["technical_pass"] = True
                 except Exception as exc:
                     # 不打印第三方异常正文，防止其中夹带图片、凭证或私有 URL。
                     record["error_type"] = type(exc).__name__
                     if isinstance(exc, ValidationFailed):
                         record["error"] = str(exc)
                 records.append(record)
-                (folder / "report.json").write_text(json.dumps(
-                    {"plan": plan, "results": records}, ensure_ascii=False, indent=2), encoding="utf-8")
+                write_state(folder / "report.json", {"plan": plan, "results": records})
                 # 首次技术失败即停止，避免错误配置继续扣费；不自动重试或换供应商。
                 if not record["technical_pass"]:
                     return 1

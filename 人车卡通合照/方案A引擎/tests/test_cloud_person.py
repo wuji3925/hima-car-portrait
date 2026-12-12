@@ -9,10 +9,11 @@ import unittest
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
-from generation.person_runner import run_person
+from generation.person_runner import UnconfirmedSubmission, run_person
 
 from generation.contracts import GenerationRequest, ReferenceImage, ValidationFailed, ProviderUnavailable
-from generation.evaluate_person_api import get_provider, make_request, normalize_person
+from generation.person_request import get_provider, make_request, normalize_person, provider_configs
+from generation import evaluate_person_api as evaluation
 
 
 def full_person():
@@ -178,6 +179,197 @@ class CloudPersonTests(unittest.TestCase):
                       Image.new("RGBA", (200, 400)), clipped):
             with self.subTest(size=image.size), self.assertRaises(ValidationFailed):
                 normalize_person(image)
+
+
+class RouteAExperiments(unittest.TestCase):
+    """走实际两家报文、落盘、合成与车身检查，仅替代 HTTP 传输。"""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.output = self.root / "output/cloud_person_reviews"
+        self.photo = self.root / "fixed.png"
+        Image.new("RGB", (64, 64), "teal").save(self.photo)
+        self.enterContext(patch.object(evaluation, "REPO", self.root))
+        self.enterContext(patch.dict(os.environ, ARK_API_KEY="test-only",
+                                     DASHSCOPE_API_KEY="test-only", DASHSCOPE_WORKSPACE_ID="test-space"))
+        self.send = self.enterContext(patch("urllib.request.urlopen", side_effect=self.response))
+        self.enterContext(patch("sys.stdout", new=io.StringIO()))
+        self.enterContext(patch("sys.stderr", new=io.StringIO()))
+
+    @staticmethod
+    def response(request, **kwargs):
+        figure = full_person().resize((1024, 1536))
+        ark = "image" in json.loads(request.data)
+        if not ark:
+            white = Image.new("RGB", figure.size, "white")
+            white.paste(figure, mask=figure.getchannel("A"))
+            figure = white
+        buffer = io.BytesIO()
+        figure.save(buffer, "PNG")
+        encoded = base64.b64encode(buffer.getvalue()).decode()
+        message = {"content": [{"image": "data:image/png;base64," + encoded}]}
+        payload = ({"data": [{"b64_json": encoded}]} if ark else
+                   {"output": {"choices": [{"message": message}]}})
+        return io.BytesIO(json.dumps(payload).encode())
+
+    def invoke(self, *options, route="seedream55_person", look="M3", execute=True):
+        args = ["--provider", route, "--photo", str(self.photo), "--cropped", "--look", look]
+        if execute:
+            args.extend(["--execute", "--max-calls", "1"])
+        return evaluation.main(args + list(options))
+
+    def test_planning_budget_and_bad_versions_never_send(self):
+        self.assertEqual(provider_configs("consumer"), {})
+        self.assertEqual(self.invoke("--purpose", "identity_portrait", execute=False), 0)
+        for options in (("--repeat", "2"), ("--purpose", "identity_portrait", "--reference-mode", "full"),
+                        ("--prompt-version", "unknown"), ("--run-id", "../unsafe")):
+            with self.assertRaises(SystemExit):
+                self.invoke("--run-id", "preview", *options)
+        self.assertFalse(self.output.exists())
+        self.send.assert_not_called()
+
+    def test_two_stage_gates_source_and_single_submission(self):
+        for route in ("seedream55_person", "qwen30_person"):
+            for look in ("M3", "F1"):
+                with self.subTest(route=route, look=look):
+                    self.send.reset_mock()
+                    run = route + look
+                    first = ["--run-id", run, "--purpose", "identity_portrait"]
+                    self.assertEqual(self.invoke(*first, route=route, look=look), 0)
+                    case = "P01_" + look + "_01"
+                    parent = self.output / run / case
+                    self.assertFalse((parent / "person.png").exists())
+                    review_file = parent / "review.json"
+                    review = json.loads(review_file.read_text())
+                    self.assertEqual(review["pose"], "不适用")
+                    stage2 = ["--from-portrait", str(parent)]
+                    for field in ("identity", "hair", "accessories", "style"):
+                        with self.assertRaises(SystemExit):
+                            self.invoke(*stage2, route=route, look=look)
+                        review[field] = "通过"
+                        review_file.write_text(json.dumps(review))
+                    self.send.assert_called_once()
+                    self.assertEqual(self.invoke(*stage2, route=route, look=look), 0)
+                    for options in (first, stage2):
+                        with self.assertRaises(SystemExit):
+                            self.invoke(*options, route=route, look=look)
+                    self.assertEqual(self.send.call_count, 2)
+                    refs = []
+                    for call in self.send.call_args_list:
+                        payload = json.loads(call.args[0].data)
+                        if "image" in payload:
+                            self.assertIsInstance(payload["image"], str)
+                            refs.append(payload["image"])
+                        else:
+                            content = payload["input"]["messages"][0]["content"]
+                            self.assertEqual(len(content), 2)
+                            self.assertIn("纯白底", content[1]["text"])
+                            refs.append(content[0]["image"])
+                    self.assertNotEqual(*refs)
+                    folder = parent / "continuation"
+                    result = json.loads((folder / "report.json").read_text())["results"][0]
+                    self.assertTrue(result["technical_pass"], result.get("error_type"))
+                    self.assertEqual(result["vehicle_qa"]["measurements"]["mismatched_pixels"], 0)
+                    info = result["provenance"]
+                    self.assertEqual(info["parent"]["result_sha256"], review["result_sha256"])
+                    self.assertEqual(info["reference_mode"], "portrait_only")
+                    self.assertEqual(info["inputs"][0][1], evaluation.digest(
+                        base64.b64decode(refs[1].split(",")[1])))
+                    with Image.open(folder / (case + "_poster.png")) as poster:
+                        self.assertEqual(poster.info["AIGC_Provider"], route)
+                        self.assertEqual(poster.info["AIGC_PromptHash"], info["sent_prompt_hash"])
+
+    def test_reject_changed_crop_provider_look_or_portrait(self):
+        self.invoke("--run-id", "base", "--purpose", "identity_portrait")
+        folder = self.output / "base/P01_M3_01"
+        review_file = folder / "review.json"
+        review = json.loads(review_file.read_text())
+        review.update(identity="通过", hair="通过", accessories="通过", style="通过")
+        review_file.write_text(json.dumps(review))
+        for choice in ({"look": "F1"}, {"route": "qwen30_person"}):
+            with self.assertRaises(SystemExit):
+                self.invoke("--from-portrait", str(folder), **choice)
+        original = self.photo.read_bytes()
+        Image.new("RGB", (64, 64), "blue").save(self.photo)
+        with self.assertRaises(SystemExit):
+            self.invoke("--from-portrait", str(folder))
+        self.photo.write_bytes(original)
+        (folder / "portrait.png").write_bytes(original)
+        with self.assertRaises(SystemExit):
+            self.invoke("--from-portrait", str(folder))
+        self.send.assert_called_once()
+
+    def test_a1_a3_same_crop_and_outfit(self):
+        import build_manifest
+        manifest = build_manifest.load_or_build()
+        for look in ("M3", "F1"):
+            single = make_request(self.photo.read_bytes(), look, manifest, cropped=True)
+            double = make_request(self.photo.read_bytes(), look, manifest, "headless", cropped=True,
+                                  prompt_version="cartoon-person-9-headless")
+            self.assertEqual(single.references, double.references[:1])
+            self.assertEqual(double.references[1].role, "style_pose")
+            self.assertEqual(single.prompt.split("\n\n")[1:], double.prompt.split("\n\n")[1:])
+        self.send.assert_not_called()
+
+    def test_ambiguous_or_lost_result_never_causes_resubmission(self):
+        req = make_request(self.photo.read_bytes(), "M3", {}, cropped=True, purpose="identity_portrait")
+        route = "seedream55_person"
+        done = self.root / "done"
+        path, info = run_person(req, route, done)
+        self.assertEqual(run_person(req, route, done)[1], info)
+        path.unlink()
+        (done / "raw_person.png").unlink()
+        with self.assertRaises(ValidationFailed):
+            run_person(req, route, done)
+        self.send.assert_called_once()
+        self.send.side_effect = TimeoutError()
+        from generation.contracts import TransportError
+        with self.assertRaises(TransportError):
+            run_person(req, route, self.root / "timeout")
+        with self.assertRaises(UnconfirmedSubmission):
+            run_person(req, route, self.root / "timeout")
+        self.assertEqual(self.send.call_count, 2)
+
+    def test_fixed_crop_strips_metadata(self):
+        exif = Image.Exif()
+        exif[315] = "private-camera-owner"
+        Image.new("RGB", (64, 64), "teal").save(self.photo, exif=exif)
+        req = make_request(self.photo.read_bytes(), "M3", {}, cropped=True)
+        with Image.open(io.BytesIO(base64.b64decode(req.references[0].data_url.split(",")[1]))) as image:
+            self.assertFalse(image.getexif())
+
+    def test_a1_and_a3_provider_matrix(self):
+        for route in provider_configs():
+            for look in ("M3", "F1"):
+                with self.subTest(route=route, look=look):
+                    inputs = []
+                    for mode, version in (("photo_only", "cartoon-person-9"),
+                                          ("headless", "cartoon-person-9-headless")):
+                        run = route + look + mode
+                        self.assertEqual(self.invoke("--run-id", run, "--reference-mode", mode,
+                                                     "--prompt-version", version, route=route, look=look), 0)
+                        record = json.loads((self.output / run / "report.json").read_text())["results"][0]
+                        self.assertEqual(record["vehicle_qa"]["measurements"]["mismatched_pixels"], 0)
+                        inputs.append(record["provenance"]["inputs"])
+                    self.assertEqual(inputs[0], inputs[1][:1])
+                    self.assertEqual(inputs[1][1][0], "style_pose")
+        self.assertEqual(self.send.call_count, 8)
+
+    def test_invalid_input_records_failure_without_call(self):
+        self.photo.write_bytes(b"not an image")
+        self.assertEqual(self.invoke("--run-id", "bad"), 1)
+        report = json.loads((self.output / "bad/report.json").read_text())
+        self.assertFalse(report["results"][0]["technical_pass"])
+        self.send.assert_not_called()
+
+    def test_failed_composition_stops_batch(self):
+        with patch.object(evaluation.compose, "compose", side_effect=OSError()):
+            self.assertEqual(self.invoke("--run-id", "fail", "--max-calls", "2", "--repeat", "2"), 1)
+        report = json.loads((self.output / "fail/report.json").read_text())
+        self.assertFalse(report["results"][0]["technical_pass"])
+        self.send.assert_called_once()
 
 
 if __name__ == "__main__":

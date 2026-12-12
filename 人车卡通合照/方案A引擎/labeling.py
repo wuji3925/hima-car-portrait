@@ -80,5 +80,13 @@ def save_png(img: Image.Image, path, metadata: dict) -> None:
     img.convert("RGBA").save(path, "PNG", pnginfo=info, optimize=False)
 
 
+def save_person_poster(composed, path, info, spec_version):
+    """车身 QA 通过后，网页与评测沿用同一整人来源标识。"""
+    metadata = build_metadata(composed.combo)
+    metadata.update(AIGC_PersonSpecVersion=spec_version, AIGC_Provider=info["provider"],
+                    AIGC_Model=info["model"], AIGC_PromptHash=info.get("sent_prompt_hash", info["prompt_hash"]))
+    save_png(composed.image, path, metadata)
+
+
 def read_metadata(path) -> dict:
     return dict(Image.open(path).info)

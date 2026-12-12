@@ -56,7 +56,7 @@ class HttpJsonProvider(HeadGenerator):
         return tpl.substitute(**values)
 
     def prompt(self, req: GenerationRequest) -> str:
-        if self.cfg.get("person_background") == "white_matte" and req.metadata.get("purpose") == "full_person":
+        if self.cfg.get("person_background") == "white_matte" and req.metadata.get("purpose") in ("full_person", "identity_portrait"):
             return req.prompt.replace("透明底", "纯白底").replace("透明背景", "纯白背景")
         return req.prompt
 
@@ -166,7 +166,7 @@ class HttpJsonProvider(HeadGenerator):
         if image.getchannel("A").getextrema() == (255, 255):
             alpha_source = "opaque"
         preserve_response = (self.cfg.get("person_background") == "white_matte"
-                             and req.metadata.get("purpose") in ("bust_p1", "bust_p2"))
+                             and req.metadata.get("purpose") in ("bust_p1", "bust_p2", "identity_portrait"))
         if alpha_source == "opaque" and not preserve_response:
             # 仅对白底做本地抠图。其他不透明输出保留原样，由统一校验拒收。
             rgb = np.asarray(image.convert("RGB"))

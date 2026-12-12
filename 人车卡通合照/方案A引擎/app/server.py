@@ -34,15 +34,20 @@ import labeling
 import qa
 from generation import person
 from generation.identity_person import identity_crop
-from generation.person_request import make_request, provider_configs, PHOTO_PROMPT_VERSION
+from generation.person_request import make_request, pending_review, provider_configs, PHOTO_PROMPT_VERSION
 from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission
 from generation.contracts import TransportError
 
-ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs().items()}}
+ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs("web_trial").items()}}
 
 
 def active_route():
     route = os.getenv("HIMA_PERSON_PROVIDER", "comfyui")
+    channel = os.getenv("HIMA_PERSON_CHANNEL", "web_trial")
+    if channel not in ("consumer", "web_trial"):
+        raise ValueError("未知人物服务发布范围")
+    if channel == "consumer" and route not in provider_configs("consumer"):
+        raise ValueError("该模型尚未通过消费者验收")
     if route not in ROUTES:
         raise ValueError("人物服务配置有误")
     return route
@@ -168,12 +173,9 @@ def finish_job(job):
     report = qa.verify(composed, MANIFEST["rules"])
     if report["verdict"] != "PASS":
         raise ValueError("作品校验未通过")
-    report["person_review"] = {"identity": "未评审", "style": "未评审", "pose": "未评审"}
+    report["person_review"] = pending_review()
     (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
-    metadata = labeling.build_metadata(composed.combo)
-    metadata.update(AIGC_PersonSpecVersion=choice["person_spec_version"], AIGC_Provider=info["provider"],
-                    AIGC_Model=info["model"], AIGC_PromptHash=info.get("sent_prompt_hash", info["prompt_hash"]))
-    labeling.save_png(composed.image, folder / "poster.png", metadata)
+    labeling.save_person_poster(composed, folder / "poster.png", info, choice["person_spec_version"])
     update(job["id"], "done")
 
 
@@ -371,6 +373,7 @@ def main():
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
     args = parser.parse_args()
+    active_route()  # 启动工作线程前校验发布范围，避免恢复任务时误用配置。
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     initialize()
     threading.Thread(target=work, daemon=True).start()

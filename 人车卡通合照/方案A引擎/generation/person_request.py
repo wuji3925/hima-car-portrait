@@ -16,8 +16,10 @@ from .contracts import GenerationRequest, ReferenceImage, ValidationFailed
 from .paths import GENERATION
 from .providers.http_json import HttpJsonProvider
 
-def provider_configs():
-    return json.loads((GENERATION / "person_api_config.json").read_text(encoding="utf-8"))["providers"]
+
+def provider_configs(scope="evaluation"):
+    config = json.loads((GENERATION / "person_api_config.json").read_text(encoding="utf-8"))
+    return {name: config["providers"][name] for name in config["access"][scope]}
 
 
 PROVIDERS = tuple(provider_configs())
@@ -27,6 +29,17 @@ LEGACY_PHOTO_VERSION = "cartoon-person-6"
 PHOTO_PROMPT_VERSION = "cartoon-person-9"
 PROMPT_VERSIONS = {"photo_only": PHOTO_PROMPT_VERSION, "body_below_head": LEGACY_PHOTO_VERSION,
                    "headless": HEADLESS_VERSION, "full": PROMPT_VERSION}
+PORTRAIT_VERSION = "identity-portrait-1"
+FROM_PORTRAIT_VERSION = "cartoon-person-from-portrait-1"
+HEADLESS_V9 = "cartoon-person-9-headless"
+PORTRAIT_PROMPT = (
+    "只以这张自拍中的本人为原型，转绘一张柔和明亮的立体卡通头肩肖像。保持原来的朝向、表情、"
+    "脸颊至下颌的轮廓，以及眉眼、鼻唇的形状、相对大小和间距。"
+    "沿原图保留发顶高度、发长、分缝、刘海边缘、发际线和额头露出范围，贴头的头发保持贴头。"
+    "眼镜、耳饰和发饰依照原图逐项保留有无、形状与位置，未佩戴的保持空白。"
+    "用圆润材质和柔和侧光表现可爱，保持眼睛大小、下巴形状和发量。"
+    "居中单人，发顶到下颌完整留边，带少量肩部，透明底，无文字。"
+)
 BUST_PROMPTS = {
     "bust_p1": "将这张照片中的本人画成可爱、柔和明亮的立体卡通半身肖像。保留原照中人物的脸型、眉眼、发际线和发型，沿用原照的头部朝向、表情和服装。单人，透明背景。",
     "bust_p2": "将这张照片中的本人画成可爱、柔和明亮的立体卡通半身肖像。以略大的头和简化的肩身比例表现可爱感。面部采用柔和的立体色块，按照片概括脸的宽窄、眉形和眼裂的大小与间距，保留嘴角原有的走向。头发按原照的外轮廓、蓬松程度和额头露出面积塑形。保留原照中人物的脸型、眉眼、发际线和发型，沿用原照的头部朝向、表情和服装。单人，透明背景。"
@@ -44,7 +57,10 @@ def digest(data):
 
 def image_ref(image, role):
     buffer = io.BytesIO()
-    image.save(buffer, "PNG")
+    # 保留像素，避免上传固定裁切中残留的相机及位置元数据。
+    pixels = image.copy()
+    pixels.info.clear()
+    pixels.save(buffer, "PNG")
     return ReferenceImage("data:image/png;base64," + base64.b64encode(
         buffer.getvalue()).decode(), role)
 
@@ -81,26 +97,47 @@ def body_below_head_reference(manifest, look_id):
     return plate
 
 
-def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *, cropped=False, purpose="full_person", prompt_version=None):
-    from .identity_person import body_reference, identity_crop
-
-    specs = person.specs()
-    instruction = specs["looks"][look_id]["instruction"]
+def resolve_version(purpose, reference_mode, look_id, prompt_version=None):
     if reference_mode not in PROMPT_VERSIONS:
         raise ValueError("未知人物参考模式")
     if reference_mode == "body_below_head" and look_id not in REVIEWED_BODY_LOOKS:
         raise ValueError("该穿搭的独立身体参考尚未审阅")
 
-    if purpose not in ("full_person", "bust_p1", "bust_p2"):
+    if purpose not in ("full_person", "identity_portrait", *BUST_PROMPTS):
         raise ValueError("未知人物用途")
+    if (purpose == "identity_portrait" or prompt_version == HEADLESS_V9) and look_id not in ("M3", "F1"):
+        raise ValueError("新对照仅支持已核对的 M3 与 F1")
     if purpose != "full_person" and reference_mode != "photo_only":
-        raise ValueError("半身对照只接受自拍")
+        raise ValueError("肖像对照只接受自拍")
     version = PROMPT_VERSIONS[reference_mode] if purpose == "full_person" else purpose
+    if purpose == "identity_portrait":
+        version = PORTRAIT_VERSION
+    if reference_mode == "headless" and prompt_version == HEADLESS_V9:
+        version = HEADLESS_V9
     if prompt_version is not None and prompt_version != version:
         if ((purpose, reference_mode) != ("full_person", "photo_only")
                 or prompt_version not in (LEGACY_PHOTO_VERSION, "cartoon-person-7", "cartoon-person-8")):
             raise ValueError("无法复现该人物提示词版本")
         version = prompt_version
+    return version
+
+
+def render_full_person(identity, look):
+    outfit = look.get("full_outfit", look["instruction"]).replace("照参考图", "").replace("参考图里的", "")
+    return "\n\n".join((
+        identity,
+        "柔和明亮的立体卡通，约三头身。可爱感来自头身比例，头内各部分沿用自拍比例。"
+        "自然侧光，衣料和皮肤有体积。画一位完整人物，头顶至鞋底留边，透明底，无车辆与背景。",
+        "颈部以下按本套造型重绘。" + outfit,
+    ))
+
+
+def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *, cropped=False, purpose="full_person", prompt_version=None):
+    from .identity_person import body_reference, identity_crop
+
+    specs = person.specs()
+    instruction = specs["looks"][look_id]["instruction"]
+    version = resolve_version(purpose, reference_mode, look_id, prompt_version)
     photo = (hp.decode_photo(photo_bytes) if cropped or reference_mode == "full"
              else identity_crop(photo_bytes, require_single=True))
     photo.thumbnail((1536, 1536))
@@ -115,23 +152,24 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
         style.thumbnail((1024, 1536))
         references.append(image_ref(style, "style_pose"))
 
-    if purpose != "full_person":
+    if purpose == "identity_portrait":
+        prompt = PORTRAIT_PROMPT
+    elif purpose in BUST_PROMPTS:
         prompt = BUST_PROMPTS[purpose]
-    elif reference_mode in ("full", "headless"):
+    elif reference_mode in ("full", "headless") and version != HEADLESS_V9:
         prompt = baseline_prompt(instruction, reference_mode)
-    elif version == PHOTO_PROMPT_VERSION:
+    elif version in (PHOTO_PROMPT_VERSION, HEADLESS_V9):
         look = specs["looks"][look_id]
-        outfit = look.get("full_outfit", instruction).replace("照参考图", "").replace("参考图里的", "")
         accessories = ("眼部配饰按本套穿搭处理。" if look_id == "M5" else
                        "眼镜、耳饰和发饰只绘制自拍可见的款式，保留形状、颜色和佩戴位置。")
-        prompt = "\n\n".join((
-            "参考图只用于头部。用自拍中这个人自己的脸型、下颌线、眉形、眼裂、鼻尖和嘴唇作画，"
+        source = ("图1只用于头部。图2只参考领口以下的穿搭和站姿。" if version == HEADLESS_V9
+                  else "参考图只用于头部。")
+        identity = (
+            source + "用自拍中这个人自己的脸型、下颌线、眉形、眼裂、鼻尖和嘴唇作画，"
             "保留各自的大小与间距。沿照片描出头发与背景、头发与额头的两条边界，保留发色、"
-            "长短、疏密、分缝与鬓角，露出的额头和耳朵按原样保留。" + accessories,
-            "柔和明亮的立体卡通，约三头身。可爱感来自头身比例，头内各部分沿用自拍比例。"
-            "自然侧光，衣料和皮肤有体积。画一位完整人物，头顶至鞋底留边，透明底，无车辆与背景。",
-            "颈部以下按本套造型重绘。" + outfit,
-        ))
+            "长短、疏密、分缝与鬓角，露出的额头和耳朵按原样保留。" + accessories
+        )
+        prompt = render_full_person(identity, look)
     elif version == "cartoon-person-8":
         action = instruction.replace("照参考图", "").replace("参考图里的", "")
         prompt = "\n\n".join((
@@ -176,6 +214,31 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
                                   "reference_mode": reference_mode,
                                   "photo_sha256": digest(photo_bytes)},
     )
+
+
+def from_portrait_request(portrait, look_id, source):
+    """第二阶段只发送已审的卡通肖像，沿用 V9 画风和整套穿搭。"""
+    with Image.open(io.BytesIO(portrait)) as image:
+        rgba = image.convert("RGBA")
+        plate = Image.new("RGB", rgba.size, "white")
+        plate.paste(rgba, mask=rgba.getchannel("A"))
+    data = io.BytesIO()
+    plate.save(data, "PNG")
+    req = make_request(data.getvalue(), look_id, {}, cropped=True, prompt_version=PHOTO_PROMPT_VERSION)
+    identity = (
+        "把这张卡通肖像中的同一个人画成全身。严格沿用肖像的脸型、眉眼鼻唇比例、发际线、"
+        "发长、刘海和发量，保持眼镜及其他配饰的有无和形状。转头时保持五官关系，颈肩自然衔接。"
+    )
+    req.prompt = render_full_person(identity, person.specs()["looks"][look_id]).replace("沿用自拍比例", "沿用肖像比例")
+    req.prompt_hash = digest(req.prompt.encode())
+    req.metadata.update(prompt_version=FROM_PORTRAIT_VERSION, reference_mode="portrait_only",
+                        parent=source)
+    return req
+
+
+def pending_review(purpose="full_person"):
+    return {"identity": "未评审", "hair": "未评审", "accessories": "未评审",
+            "style": "未评审", "pose": "未评审" if purpose == "full_person" else "不适用"}
 
 
 def normalize_person(image):

@@ -79,6 +79,12 @@ class RandomAppTests(unittest.TestCase):
         with self.http.open(req) as response:
             return json.load(response)
 
+    def test_consumer_scope_fails_before_queue_recovery(self):
+        for route in ("seedream55_person", "qwen30_person", "comfyui"):
+            with patch.dict(os.environ, HIMA_PERSON_PROVIDER=route, HIMA_PERSON_CHANNEL="consumer"):
+                with self.assertRaises(ValueError):
+                    app.active_route()
+
     def test_web_provider_migration(self):
         source = Image.new("RGB", (250, 250), "gray")
         buf = io.BytesIO()
