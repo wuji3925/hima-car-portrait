@@ -301,6 +301,88 @@ class RouteAExperiments(unittest.TestCase):
             self.invoke("--from-portrait", str(folder))
         self.send.assert_called_once()
 
+    def test_h4_common_text_varied_inputs(self):
+        from generation import h4_t03
+
+        second = self.root / "other.png"
+        Image.new("RGB", (103, 87), "purple").save(second)
+        prompts = set()
+        sources = set()
+        for look in h4_t03.LOOKS:
+            for file in (self.photo, second):
+                req = h4_t03.portrait(file.read_bytes(), look, cropped=True)
+                prompts.add(req.prompt)
+                sources.add(req.references[0].data_url)
+                self.assertEqual([r.role for r in req.references], ["identity"])
+        self.assertEqual(len(sources), 2)
+        self.assertEqual(len(prompts), 1)
+        text = prompts.pop()
+        self.assertIn("轻度立体风格化", text)
+        self.assertIn("有刘海或分缝才", text)
+        for word in ("男款", "女款", "极短碎发", "双耳环", "棒球", "通勤", "公仔"):
+            self.assertNotIn(word, text)
+        self.assertEqual(h4_t03.full_prompt("M3").split("\n\n")[:2],
+                         h4_t03.full_prompt("F1").split("\n\n")[:2])
+        self.send.assert_not_called()
+
+    def test_h4_checks_entire_batch_before_send(self):
+        first = ["--recipe", "h4-t03", "--purpose", "identity_portrait", "--run-id", "h4"]
+        self.assertEqual(self.invoke(*first, execute=False), 0)
+        second = self.root / "bad.png"
+        second.write_bytes(b"invalid")
+        for opts in (["--photo", str(second), "--max-calls", "2"], ["--reference-mode", "full"],
+                     ["--prompt-version", "identity-portrait-1"]):
+            with self.assertRaises(SystemExit):
+                self.invoke(*first, *opts)
+        with self.assertRaises(SystemExit):
+            self.invoke("--recipe", "h4-t03", "--run-id", "h4")
+        with self.assertRaises(SystemExit):
+            self.invoke(*first, look="F2")
+        self.assertFalse(self.output.exists())
+        self.send.assert_not_called()
+
+    def test_h4_reviewed_t03_keeps_style_and_reference_order(self):
+        from generation import route_a_lab as lab
+
+        recipe = ["--recipe", "h4-t03"]
+        for route in ("seedream55_person", "qwen30_person"):
+            for look in ("M3", "F1"):
+                self.send.reset_mock()
+                run = "h4-" + route + look
+                args = dict(look=look, route=route)
+                self.assertEqual(self.invoke(*recipe, "--purpose", "identity_portrait", "--run-id", run, **args), 0)
+                folder = self.output / run / ("P01_" + look + "_01")
+                second = ["--from-portrait", str(folder)]
+                with self.assertRaises(SystemExit):
+                    self.invoke(*recipe, *second, **args)
+                review = lab.read(folder / "review.json")
+                # Isolated transport fixture only, never write a human verdict for user samples.
+                review.update(identity="通过", hair="通过", style="通过", accessories="通过")
+                lab.write_state(folder / "review.json", review)
+                with self.assertRaises(SystemExit):
+                    self.invoke(*second, **args)
+                self.assertEqual(self.invoke(*recipe, *second, execute=False, **args), 0)
+                self.send.assert_called_once()
+                self.assertEqual(self.invoke(*recipe, *second, **args), 0)
+                first, full = [json.loads(call.args[0].data) for call in self.send.call_args_list]
+                if "image" in full:
+                    original, refs = first["image"], full["image"]
+                else:
+                    original = first["input"]["messages"][0]["content"][0]["image"]
+                    refs = [c["image"] for c in full["input"]["messages"][0]["content"] if "image" in c]
+                self.assertEqual(len(refs), 2)
+                self.assertNotIn(original, refs)
+                self.assertEqual(refs[1], lab.reference(look, "T03").data_url)
+                report = lab.read(folder / "continuation/report.json")
+                plan = report["plan"]
+                self.assertEqual(plan["input_images_per_request"], 2)
+                self.assertEqual(plan["reference_mode"], "T03")
+                self.assertEqual(plan["roles"], ["identity", "style_pose"])
+                self.assertIn("轻度立体风格化", plan["prompt"])
+                self.assertNotIn("三维动画", plan["prompt"])
+                self.assertIn("棕白拼色厚底运动鞋" if look == "M3" else "雾蓝色", plan["prompt"])
+                self.assertEqual(report["results"][0]["vehicle_qa"]["measurements"]["mismatched_pixels"], 0)
+
     def test_a1_a3_same_crop_and_outfit(self):
         import build_manifest
         manifest = build_manifest.load_or_build()

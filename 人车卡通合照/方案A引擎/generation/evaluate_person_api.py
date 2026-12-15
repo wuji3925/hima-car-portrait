@@ -30,6 +30,8 @@ def main(argv=None):
     parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
                         help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
+    parser.add_argument("--recipe", choices=("h4-t03",),
+                        help="轻度立体肖像，仅允许单图肖像或人工评审后的 T03 全身续作")
     parser.add_argument("--purpose", choices=("full_person", "identity_portrait", "bust_p1", "bust_p2"),
                         default="full_person")
     parser.add_argument("--cropped", action="store_true", help="复用已检查的单人脸裁切，跳过二次检测")
@@ -44,12 +46,18 @@ def main(argv=None):
     if (args.purpose == "identity_portrait" or args.from_portrait) and (
             len(looks) != 1 or looks[0] not in ("M3", "F1")):
         parser.error("肖像实验每批只绑定一种造型 M3 或 F1")
+    if args.recipe:
+        from . import h4_t03
+        if (args.reference_mode != "photo_only" or args.prompt_version is not None
+                or (not args.from_portrait and args.purpose != "identity_portrait")):
+            parser.error("H4 只支持单自拍肖像和评审后的 T03 续作，不能混用其他指令或参考")
     count = len(args.photo) * len(looks) * args.repeat
     if args.execute and (args.max_calls is None or count > args.max_calls):
         parser.error("付费执行需明确 --max-calls 且计划不得超过上限")
     output = REPO / "output" / "cloud_person_reviews"
     provider = get_provider(args.provider)
     continuation = None
+    prepared = []
     if args.from_portrait:
         if (count != 1 or args.purpose != "full_person" or args.reference_mode != "photo_only"
                 or args.run_id or args.prompt_version):
@@ -59,9 +67,13 @@ def main(argv=None):
             parser.error("请选择评测输出下的肖像案例目录")
         try:
             source_bytes = args.photo[0].read_bytes()
-            original = make_request(source_bytes, looks[0], {}, cropped=args.cropped,
-                                    purpose="identity_portrait")
-            continuation = reviewed_portrait(original, args.provider, parent)
+            if args.recipe:
+                original = h4_t03.portrait(source_bytes, looks[0], cropped=args.cropped)
+                continuation = h4_t03.continuation(original, args.provider, parent)
+            else:
+                original = make_request(source_bytes, looks[0], {}, cropped=args.cropped,
+                                        purpose="identity_portrait")
+                continuation = reviewed_portrait(original, args.provider, parent)
         except (ValidationFailed, OSError, ValueError, AttributeError, KeyError) as exc:
             parser.error(str(exc) if isinstance(exc, ValidationFailed) else "请核对肖像、原始输入或评审文件")
         version = continuation.metadata["prompt_version"]
@@ -72,17 +84,35 @@ def main(argv=None):
         if args.execute and not args.run_id:
             parser.error("首次付费执行请指定 --run-id")
         folder = output / (args.run_id or "preview")
-        try:
-            for look in looks:
-                version = resolve_version(args.purpose, args.reference_mode, look, args.prompt_version)
-        except ValueError as exc:
-            parser.error(str(exc))
+        if args.recipe:
+            # Check all samples before charging, then use these exact requests.
+            for index, path in enumerate(args.photo, 1):
+                try:
+                    req = h4_t03.portrait(path.read_bytes(), looks[0], cropped=args.cropped)
+                    provider.validate_output(req)
+                    prepared.append(req)
+                except ValueError as exc:
+                    parser.error(f"样本 {index} 未通过本地预检，本批未提交。{exc}")
+                except (OSError, ValidationFailed):
+                    parser.error(f"请复核样本 {index} 和输出配置，本批未提交")
+            version = h4_t03.PORTRAIT
+        else:
+            try:
+                for look in looks:
+                    version = resolve_version(args.purpose, args.reference_mode, look, args.prompt_version)
+            except ValueError as exc:
+                parser.error(str(exc))
+    images = len(continuation.references) if continuation else (1 if args.reference_mode == "photo_only" else 2)
     plan = {"provider": args.provider, "model": provider.cfg["model"],
             "purpose": args.purpose, "prompt_version": version, "cropped": args.cropped,
-            "reference_mode": "portrait_only" if continuation else args.reference_mode, "looks": looks,
-            "input_images_per_request": 1 if args.reference_mode == "photo_only" else 2,
+            "reference_mode": continuation.metadata["reference_mode"] if continuation else args.reference_mode, "looks": looks,
+            "input_images_per_request": images,
             "photos": len(args.photo), "requests": count, "max_calls": args.max_calls,
             "credentials_present": provider.available(), "execute": args.execute}
+    if args.recipe:
+        example = continuation or prepared[0]
+        plan.update(recipe=args.recipe, roles=[r.role for r in example.references],
+                    prompt=provider.prompt(example))
     print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
     if not args.execute:
         return 0
@@ -103,10 +133,14 @@ def main(argv=None):
                 record = {"case": case, "technical_pass": False}
                 try:
                     if repeat == 1:
-                        photo = source_bytes if continuation else path.read_bytes()
-                        req = continuation or make_request(
-                            photo, look, manifest, args.reference_mode, purpose=args.purpose,
-                            cropped=args.cropped, prompt_version=version)
+                        if prepared:
+                            req = prepared[i - 1]
+                            photo = req.photo_bytes
+                        else:
+                            photo = source_bytes if continuation else path.read_bytes()
+                            req = continuation or make_request(
+                                photo, look, manifest, args.reference_mode, purpose=args.purpose,
+                                cropped=args.cropped, prompt_version=version)
                     record.update(prompt_hash=req.prompt_hash, prompt=req.prompt, photo_sha256=digest(photo),
                                   reference_mode=req.metadata["reference_mode"])
                     case_dir = folder / case
