@@ -325,6 +325,30 @@ class RouteAExperiments(unittest.TestCase):
                          h4_t03.full_prompt("F1").split("\n\n")[:2])
         self.send.assert_not_called()
 
+    def test_h41_same_text_only_one_reference_and_no_continuation(self):
+        from generation import h4_t03
+
+        recipe = ("--recipe", "h4.1-portrait")
+        single = (*recipe, "--purpose", "identity_portrait")
+        for options in (recipe, (*recipe, "--from-portrait", "parent"),
+                        (*single, "--reference-mode", "full"), (*single, "--repeat", "2")):
+            with self.assertRaises(SystemExit):
+                self.invoke(*options, "--run-id", "blocked")
+        self.send.assert_not_called()
+        baseline = h4_t03.portrait(self.photo.read_bytes(), "M3", cropped=True)
+        self.assertNotEqual(h4_t03.H41_TEXT, baseline.prompt)
+        for look, color in (("M3", "orange"), ("F1", "purple")):
+            Image.new("RGB", (85, 90), color).save(self.photo)
+            self.assertEqual(self.invoke(*single, "--run-id", look, look=look), 0)
+            payload = json.loads(self.send.call_args.args[0].data)
+            self.assertIsInstance(payload["image"], str)
+            self.assertEqual(payload["prompt"], h4_t03.H41_TEXT)
+            info = json.loads((self.output / look / "report.json").read_text())
+            self.assertEqual(info["plan"]["roles"], ["identity"])
+            self.assertEqual(info["plan"]["prompt_version"], h4_t03.H41)
+            self.assertEqual(info["results"][0]["provenance"]["prompt_version"], h4_t03.H41)
+        self.assertEqual(self.send.call_count, 2)
+
     def test_h4_checks_entire_batch_before_send(self):
         first = ["--recipe", "h4-t03", "--purpose", "identity_portrait", "--run-id", "h4"]
         self.assertEqual(self.invoke(*first, execute=False), 0)

@@ -30,8 +30,8 @@ def main(argv=None):
     parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
                         help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
-    parser.add_argument("--recipe", choices=("h4-t03",),
-                        help="轻度立体肖像，仅允许单图肖像或人工评审后的 T03 全身续作")
+    parser.add_argument("--recipe", choices=("h4-t03", "h4.1-portrait"),
+                        help="H4 可评审后续作 T03，H4.1 仅限单图肖像")
     parser.add_argument("--purpose", choices=("full_person", "identity_portrait", "bust_p1", "bust_p2"),
                         default="full_person")
     parser.add_argument("--cropped", action="store_true", help="复用已检查的单人脸裁切，跳过二次检测")
@@ -48,6 +48,8 @@ def main(argv=None):
         parser.error("肖像实验每批只绑定一种造型 M3 或 F1")
     if args.recipe:
         from . import h4_t03
+        if args.recipe == "h4.1-portrait" and (args.from_portrait or args.purpose != "identity_portrait"):
+            parser.error("H4.1 仅支持单张参考图的肖像评测")
         if (args.reference_mode != "photo_only" or args.prompt_version is not None
                 or (not args.from_portrait and args.purpose != "identity_portrait")):
             parser.error("H4 只支持单自拍肖像和评审后的 T03 续作，不能混用其他指令或参考")
@@ -85,17 +87,17 @@ def main(argv=None):
             parser.error("首次付费执行请指定 --run-id")
         folder = output / (args.run_id or "preview")
         if args.recipe:
+            version = h4_t03.H41 if args.recipe == "h4.1-portrait" else h4_t03.PORTRAIT
             # Check all samples before charging, then use these exact requests.
             for index, path in enumerate(args.photo, 1):
                 try:
-                    req = h4_t03.portrait(path.read_bytes(), looks[0], cropped=args.cropped)
+                    req = h4_t03.portrait(path.read_bytes(), looks[0], cropped=args.cropped, version=version)
                     provider.validate_output(req)
                     prepared.append(req)
                 except ValueError as exc:
                     parser.error(f"样本 {index} 未通过本地预检，本批未提交。{exc}")
                 except (OSError, ValidationFailed):
                     parser.error(f"请复核样本 {index} 和输出配置，本批未提交")
-            version = h4_t03.PORTRAIT
         else:
             try:
                 for look in looks:

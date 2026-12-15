@@ -8,18 +8,34 @@ from .person_runner import reviewed_portrait
 from .t03_identity import EDIT
 
 PORTRAIT = "geometry-v1-H4"
+H41 = "h4.1-portrait-v1"
+H41_TEXT = (
+    "在这张原照上就地转绘同一个人。保持原来的角度、表情和年龄感，做轻度立体风格化数字肖像。"
+    "只改变光影和表面材质，轮廓和五官位置以原照为准。"
+    "沿两侧脸颊描到下颌和下巴，照原样保留各处宽度、饱满度、转折和左右差异。"
+    "眉毛按原有疏密、粗细和深浅画，眼睛保持原来的开合与间距，鼻翼、唇形和嘴角照原样。"
+    "不做美颜修型，不瘦脸、不削尖下巴、不放大眼睛、不加深眉色。"
+    "头发沿原图的外轮廓、发际线和发梢边界转绘，保留原有发量、长短、颜色、卷直、分缝与散发。"
+    "头发原来遮住哪里就仍遮住哪里，原来露出的皮肤保持露出。只简化发丝纹理，不重新梳理或增加蓬松度。"
+    "仅复现原照中能明确看见的配饰，形状、粗细、颜色、位置及遮挡照原样。"
+    "空白处保持空白，模糊和被遮挡的部分不猜测、不补画任何饰物。"
+    "使用柔和光照、细腻哑光材质和自然的三维体积感。"
+    "居中单人，朝向不变，发顶到下颌完整留边，带少量肩部，透明底，无文字。"
+)
 FULL = "h4-t03-full-v1"
 LOOKS = ("M3", "F1")
 
 
-def portrait(photo, look, *, cropped=False):
-    """Use only the historical H4 text. Neither look nor sample can supply head attributes."""
+def portrait(photo, look, *, cropped=False, version=PORTRAIT):
+    """H4 stays the default. Both recipes use one fixed text across photos and looks."""
     if look not in LOOKS:
         raise ValueError("H4 当前只评测 M3 和 F1")
+    if version not in (PORTRAIT, H41):
+        raise ValueError("未知的 H4 肖像版本")
     req = make_request(photo, look, {}, cropped=cropped, purpose="identity_portrait")
-    req.prompt = specialize(EDIT, lab.read(CONFIG)["H4"])
+    req.prompt = H41_TEXT if version == H41 else specialize(EDIT, lab.read(CONFIG)["H4"])
     req.prompt_hash = digest(req.prompt.encode())
-    req.metadata["prompt_version"] = PORTRAIT
+    req.metadata["prompt_version"] = version
     return req
 
 
