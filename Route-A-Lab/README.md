@@ -1,13 +1,17 @@
 # 路线 A 人物实验
 
+## 2026-12-16 · H4.2 材质转换对照
+
+保留 H4 和 H4.1，在单图肖像预演中增加 `h4.2-portrait`。使用 [H42_TEXT](../人车卡通合照/方案A引擎/generation/h4_t03.py)，重点对齐原图轮廓、纹理与遮挡，通过明暗和哑光表面产生轻度卡通感。仍是同一图像模型的文字指令，模型可以重绘结构。三版共用下方预演方式，历史结果按输入内容匹配，已有回图无需重新请求。逐一对照首张和重复结果，保留失败占位。等比放大的头部图用来核查细节，同时检查原始画幅和领口。H4.2 不进入 T03 或扫码版。
+
 ## 2026-12-16 · H4.1 单图肖像对照
 
 H4 原文和 T03 续作保持不变。H4.1 只用于肖像复测，M3 和 F1 共用一段固定文字。要求保留面颊与下颌宽度、眉眼原貌和发梢遮挡，只复现明确可见的配饰。完整文字在 [H41_TEXT](../人车卡通合照/方案A引擎/generation/h4_t03.py)。不附带个人描述、造型参考或历史回图。当前不接全身或扫码版。
 
-从引擎目录执行下列离线预演，两个版本使用完全相同的已复核单人裁切。普通原照应去掉 `--cropped` 走单脸检查。重复 `--photo` 参数可增加输入。预演不发送图片。
+从引擎目录执行下列离线预演，三个版本使用完全相同的已复核单人裁切。普通原照应去掉 `--cropped` 走单脸检查。重复 `--photo` 参数可增加输入。预演不发送图片。
 
 ```sh
-for recipe in h4-t03 h4.1-portrait; do
+for recipe in h4-t03 h4.1-portrait h4.2-portrait; do
   python -m generation.evaluate_person_api --provider seedream55_person --recipe "$recipe" --look M3 --purpose identity_portrait --cropped --photo "$CROP" --repeat 2
 done
 ```

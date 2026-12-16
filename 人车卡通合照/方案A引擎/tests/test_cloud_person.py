@@ -328,7 +328,19 @@ class RouteAExperiments(unittest.TestCase):
     def test_h41_same_text_only_one_reference_and_no_continuation(self):
         from generation import h4_t03
 
-        recipe = ("--recipe", "h4.1-portrait")
+        self.check_portrait_recipe("h4.1-portrait", h4_t03.H41, h4_t03.H41_TEXT)
+
+    def test_h42_material_only_fixed_portrait(self):
+        from generation import h4_t03
+
+        self.assertNotEqual(h4_t03.H42_TEXT, h4_t03.H41_TEXT)
+        self.assertIn("材质转换", h4_t03.H42_TEXT)
+        self.check_portrait_recipe("h4.2-portrait", h4_t03.H42, h4_t03.H42_TEXT)
+
+    def check_portrait_recipe(self, name, version, text):
+        from generation import h4_t03
+
+        recipe = ("--recipe", name)
         single = (*recipe, "--purpose", "identity_portrait")
         for options in (recipe, (*recipe, "--from-portrait", "parent"),
                         (*single, "--reference-mode", "full"), (*single, "--repeat", "2")):
@@ -336,17 +348,17 @@ class RouteAExperiments(unittest.TestCase):
                 self.invoke(*options, "--run-id", "blocked")
         self.send.assert_not_called()
         baseline = h4_t03.portrait(self.photo.read_bytes(), "M3", cropped=True)
-        self.assertNotEqual(h4_t03.H41_TEXT, baseline.prompt)
+        self.assertNotEqual(text, baseline.prompt)
         for look, color in (("M3", "orange"), ("F1", "purple")):
             Image.new("RGB", (85, 90), color).save(self.photo)
             self.assertEqual(self.invoke(*single, "--run-id", look, look=look), 0)
             payload = json.loads(self.send.call_args.args[0].data)
             self.assertIsInstance(payload["image"], str)
-            self.assertEqual(payload["prompt"], h4_t03.H41_TEXT)
+            self.assertEqual(payload["prompt"], text)
             info = json.loads((self.output / look / "report.json").read_text())
             self.assertEqual(info["plan"]["roles"], ["identity"])
-            self.assertEqual(info["plan"]["prompt_version"], h4_t03.H41)
-            self.assertEqual(info["results"][0]["provenance"]["prompt_version"], h4_t03.H41)
+            self.assertEqual(info["plan"]["prompt_version"], version)
+            self.assertEqual(info["results"][0]["provenance"]["prompt_version"], version)
         self.assertEqual(self.send.call_count, 2)
 
     def test_h4_checks_entire_batch_before_send(self):

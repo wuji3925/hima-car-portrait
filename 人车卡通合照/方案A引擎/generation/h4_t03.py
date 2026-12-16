@@ -22,18 +22,28 @@ H41_TEXT = (
     "使用柔和光照、细腻哑光材质和自然的三维体积感。"
     "居中单人，朝向不变，发顶到下颌完整留边，带少量肩部，透明底，无文字。"
 )
+H42 = "h4.2-portrait-v1"
+H42_TEXT = (
+    "对原照中的人物做一次材质转换。沿用原照的形状和构图，像在原图上覆盖一层与人物完全对齐的三维着色。"
+    "用柔和的明暗转折、细腻的哑光表面和简洁的反光，呈现轻度立体卡通质感。只简化表面纹理。"
+    "脸颊到下巴的轮廓、五官的大小和位置、眉色与表情均与原照重合。"
+    "头发沿用原有外缘、发际、分缝和散落的发梢，保留每处露出和遮挡。"
+    "人物和衣领上只保留清晰可见的原有物件，模糊处保留原色块。"
+    "透明底，单人头肩，发顶和下巴完整留边，无文字。"
+)
+PORTRAIT_TEXTS = {H41: H41_TEXT, H42: H42_TEXT}
 FULL = "h4-t03-full-v1"
 LOOKS = ("M3", "F1")
 
 
 def portrait(photo, look, *, cropped=False, version=PORTRAIT):
-    """H4 stays the default. Both recipes use one fixed text across photos and looks."""
+    """H4 stays the default. All recipes use one fixed text across photos and looks."""
     if look not in LOOKS:
         raise ValueError("H4 当前只评测 M3 和 F1")
-    if version not in (PORTRAIT, H41):
+    if version != PORTRAIT and version not in PORTRAIT_TEXTS:
         raise ValueError("未知的 H4 肖像版本")
     req = make_request(photo, look, {}, cropped=cropped, purpose="identity_portrait")
-    req.prompt = H41_TEXT if version == H41 else specialize(EDIT, lab.read(CONFIG)["H4"])
+    req.prompt = specialize(EDIT, lab.read(CONFIG)["H4"]) if version == PORTRAIT else PORTRAIT_TEXTS[version]
     req.prompt_hash = digest(req.prompt.encode())
     req.metadata["prompt_version"] = version
     return req
