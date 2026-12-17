@@ -84,3 +84,29 @@ def continuation(original, route, parent):
     req.references.append(lab.reference(req.look_id, "T03"))
     req.metadata.update(prompt_version=FULL, reference_mode="T03")
     return req
+
+
+def poster_request(crop, group):
+    """One-pass M3 trials. A/B vary only the plate, B/C only the head text."""
+    if group not in ("A", "B", "C"):
+        raise ValueError("未知的整人对照组")
+    mode = "T01" if group == "A" else "T03"
+    req = lab.request(crop, "M3", mode)
+    # Replace portrait framing and orientation with the common full-length pose.
+    if group == "C":
+        head = H42_TEXT.replace("原照中的人物", "原照中的头部").replace("形状和构图", "头部形状")
+        head = head.replace("人物和衣领上", "头部").removesuffix("透明底，单人头肩，发顶和下巴完整留边，无文字。")
+    else:
+        head = H41_TEXT.replace("原来的角度、表情和年龄感", "原来的年龄感和神态")
+        head = head.removesuffix("居中单人，朝向不变，发顶到下颌完整留边，带少量肩部，透明底，无文字。")
+    req.prompt = "\n\n".join((
+        "画一位从发顶到鞋底完整可见的立体卡通人物。图1只参考头部，原衣服、背景和取景均忽略。",
+        head,
+        "身体按以下说明绘制。如有无头造型图，仅参考其颈部以下衣着和动作。"
+        + lab.PROTOCOL["looks"]["M3"]["action"],
+        "头身统一渲染，头颈自然衔接。单人居中，发顶、双肘和两只鞋四周均留出透明边距。"
+        "透明底，无车、场景、地面、投影或文字。",
+    ))
+    req.prompt_hash = digest(req.prompt.encode())
+    req.metadata["prompt_version"] = "m3-poster-h42-v1" if group == "C" else "m3-poster-h41-v1"
+    return req

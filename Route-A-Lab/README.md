@@ -1,5 +1,26 @@
 # 路线 A 人物实验
 
+## 2026-12-17 · M3 一次生成整人与海报
+
+[poster_request](../人车卡通合照/方案A引擎/generation/h4_t03.py) 接收已检查的单人裁切。三组均直接从原始自拍生成整人，原肖像指令移除只画头肩、沿用原构图等冲突约束，使用同一份 M3 穿搭和站姿说明。A、B 文字相同，A 仅自拍，B 另附 T03。C 与 B 的参考图相同，头部文字从 H4.1 换成 H4.2。T03 衣领处有链条，区分服装细节与额外生成的头饰。没有发送车辆、背景或上轮卡通肖像。实验独立于已审肖像续作和扫码版。
+
+在引擎目录设置 CROP 为本地单人裁切路径，下面的预演只显示角色、版本和文字，不发出请求。
+
+```sh
+python - "$CROP" <<'PYTHON'
+import sys
+from pathlib import Path
+from generation.h4_t03 import poster_request
+
+crop = Path(sys.argv[1]).read_bytes()
+for group in "ABC":
+    req = poster_request(crop, group)
+    print(group, req.metadata["prompt_version"], [r.role for r in req.references], req.prompt)
+PYTHON
+```
+
+已获授权的批次复用 person_runner.run_person 和 route_a_lab.save_poster。固定 M3、享界 G9 墨岭绿、茶卡盐湖。先比较 4∶3 海报，再看原自拍、全身和头部放大图。报告首次结果与缺失，不用选优或重发填补。一次样本不能代表重复稳定性，车辆校验也不评价本人辨识和站位自然度。
+
 ## 2026-12-16 · H4.2 材质转换对照
 
 保留 H4 和 H4.1，在单图肖像预演中增加 `h4.2-portrait`。使用 [H42_TEXT](../人车卡通合照/方案A引擎/generation/h4_t03.py)，重点对齐原图轮廓、纹理与遮挡，通过明暗和哑光表面产生轻度卡通感。仍是同一图像模型的文字指令，模型可以重绘结构。三版共用下方预演方式，历史结果按输入内容匹配，已有回图无需重新请求。逐一对照首张和重复结果，保留失败占位。等比放大的头部图用来核查细节，同时检查原始画幅和领口。H4.2 不进入 T03 或扫码版。

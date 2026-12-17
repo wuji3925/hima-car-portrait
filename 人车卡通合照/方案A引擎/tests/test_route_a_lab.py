@@ -59,6 +59,31 @@ class RouteALab(unittest.TestCase):
             json.dumps({"data": [{"b64_json": base64.b64encode(buf.getvalue()).decode()}]}).encode()
         )
 
+    def test_m3_poster_abc_controlled_inputs(self):
+        from generation.h4_t03 import poster_request
+
+        crop = self.photo.read_bytes()
+        provider = lab.get_provider("seedream55_person")
+        a, b, c = [poster_request(crop, g) for g in "ABC"]
+        self.assertEqual(a.prompt, b.prompt)
+        self.assertNotEqual(b.prompt, c.prompt)
+        self.assertEqual(b.prompt.split("\n\n")[2:], c.prompt.split("\n\n")[2:])
+        for req in (a, b, c):
+            self.assertEqual(req.metadata["purpose"], "full_person")
+            self.assertIn(lab.PROTOCOL["looks"]["M3"]["action"], req.prompt)
+            self.assertNotIn("单人头肩", req.prompt)
+            self.assertNotIn("少量肩部", req.prompt)
+            self.assertEqual(req.references[0].role, "identity")
+            self.assertEqual(req.references[0].data_url, a.references[0].data_url)
+            self.assertEqual(provider.prompt(req), req.prompt)
+        self.assertEqual(len(a.references), 1)
+        for req in (b, c):
+            self.assertEqual(len(req.references), 2)
+            self.assertEqual(req.references[1].data_url, lab.reference("M3", "T03").data_url)
+        with self.assertRaises(ValueError):
+            poster_request(crop, "D")
+        self.http.assert_not_called()
+
     def test_default_matrix(self):
         self.assertEqual(lab.main(self.flags), 0)
         self.assertEqual(self.crop.call_count, 2)
