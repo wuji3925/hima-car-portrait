@@ -11,7 +11,7 @@ import build_manifest
 import compose
 import labeling
 import qa
-from . import person
+from . import person, poster_prompts
 from .contracts import ValidationFailed
 from .paths import REPO
 
@@ -30,8 +30,8 @@ def main(argv=None):
     parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
                         help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
-    parser.add_argument("--recipe", choices=("h4-t03", "h4.1-portrait", "h4.2-portrait"),
-                        help="H4 可评审后续作 T03，H4.1 和 H4.2 仅限单图肖像")
+    parser.add_argument("--recipe", choices=("h4-t03", "h4.1-portrait", "h4.2-portrait", *poster_prompts.RECIPES),
+                        help="H4 可评审后续作 T03，H4.1 和 H4.2 仅限肖像，H4.3 直接从自拍与 T03 画整人")
     parser.add_argument("--purpose", choices=("full_person", "identity_portrait", "bust_p1", "bust_p2"),
                         default="full_person")
     parser.add_argument("--cropped", action="store_true", help="复用已检查的单人脸裁切，跳过二次检测")
@@ -46,7 +46,12 @@ def main(argv=None):
     if (args.purpose == "identity_portrait" or args.from_portrait) and (
             len(looks) != 1 or looks[0] not in ("M3", "F1")):
         parser.error("肖像实验每批只绑定一种造型 M3 或 F1")
-    if args.recipe:
+    poster_trial = args.recipe in poster_prompts.RECIPES
+    if poster_trial:
+        if (args.from_portrait or args.prompt_version is not None or args.reference_mode != "photo_only"
+                or args.purpose != "full_person" or len(looks) != 1 or looks[0] not in poster_prompts.LOOKS):
+            parser.error("H4.3 只允许单款 M3 或 F1 整人实验，自动配对 T03，不可附加其他参考或续作")
+    elif args.recipe:
         from . import h4_t03
         if args.recipe != "h4-t03" and (args.from_portrait or args.purpose != "identity_portrait"):
             parser.error("H4.1 和 H4.2 仅支持单张参考图的肖像评测")
@@ -87,13 +92,25 @@ def main(argv=None):
             parser.error("首次付费执行请指定 --run-id")
         folder = output / (args.run_id or "preview")
         if args.recipe:
-            version = {"h4-t03": h4_t03.PORTRAIT, "h4.1-portrait": h4_t03.H41,
-                       "h4.2-portrait": h4_t03.H42}[args.recipe]
+            if poster_trial:
+                version = args.recipe
+            else:
+                version = {"h4-t03": h4_t03.PORTRAIT, "h4.1-portrait": h4_t03.H41,
+                           "h4.2-portrait": h4_t03.H42}[args.recipe]
             # Check all samples before charging, then use these exact requests.
+            batch_description = None
             for index, path in enumerate(args.photo, 1):
                 try:
-                    req = h4_t03.portrait(path.read_bytes(), looks[0], cropped=args.cropped, version=version)
+                    if poster_trial:
+                        req = poster_prompts.request(path.read_bytes(), looks[0], args.recipe, cropped=args.cropped)
+                    else:
+                        req = h4_t03.portrait(path.read_bytes(), looks[0], cropped=args.cropped, version=version)
                     provider.validate_output(req)
+                    if poster_trial:
+                        description = poster_prompts.describe(req, provider)
+                        if batch_description is not None and description != batch_description:
+                            raise ValueError("同批次的提示词或身体参考发生变化")
+                        batch_description = description
                     prepared.append(req)
                 except ValueError as exc:
                     parser.error(f"样本 {index} 未通过本地预检，本批未提交。{exc}")
@@ -105,17 +122,20 @@ def main(argv=None):
                     version = resolve_version(args.purpose, args.reference_mode, look, args.prompt_version)
             except ValueError as exc:
                 parser.error(str(exc))
-    images = len(continuation.references) if continuation else (1 if args.reference_mode == "photo_only" else 2)
+    example = continuation or (prepared[0] if prepared else None)
+    mode = example.metadata["reference_mode"] if example else args.reference_mode
+    images = len(example.references) if example else (1 if mode == "photo_only" else 2)
     plan = {"provider": args.provider, "model": provider.cfg["model"],
             "purpose": args.purpose, "prompt_version": version, "cropped": args.cropped,
-            "reference_mode": continuation.metadata["reference_mode"] if continuation else args.reference_mode, "looks": looks,
+            "reference_mode": mode, "looks": looks,
             "input_images_per_request": images,
             "photos": len(args.photo), "requests": count, "max_calls": args.max_calls,
             "credentials_present": provider.available(), "execute": args.execute}
     if args.recipe:
-        example = continuation or prepared[0]
         plan.update(recipe=args.recipe, roles=[r.role for r in example.references],
                     prompt=provider.prompt(example))
+    if poster_trial:
+        plan.update(batch_description)
     print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
     if not args.execute:
         return 0

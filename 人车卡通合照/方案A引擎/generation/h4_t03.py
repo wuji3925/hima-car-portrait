@@ -1,4 +1,4 @@
-"""General H4 portrait and T03 continuation, isolated from the H5 defaults."""
+"""Frozen H4 through H4.2 controls. New poster trials live in poster_prompts."""
 
 from . import person
 from . import route_a_lab as lab
@@ -9,8 +9,7 @@ from .t03_identity import EDIT
 
 PORTRAIT = "geometry-v1-H4"
 H41 = "h4.1-portrait-v1"
-H41_TEXT = (
-    "在这张原照上就地转绘同一个人。保持原来的角度、表情和年龄感，做轻度立体风格化数字肖像。"
+_H41_DETAIL = (
     "只改变光影和表面材质，轮廓和五官位置以原照为准。"
     "沿两侧脸颊描到下颌和下巴，照原样保留各处宽度、饱满度、转折和左右差异。"
     "眉毛按原有疏密、粗细和深浅画，眼睛保持原来的开合与间距，鼻翼、唇形和嘴角照原样。"
@@ -20,15 +19,23 @@ H41_TEXT = (
     "仅复现原照中能明确看见的配饰，形状、粗细、颜色、位置及遮挡照原样。"
     "空白处保持空白，模糊和被遮挡的部分不猜测、不补画任何饰物。"
     "使用柔和光照、细腻哑光材质和自然的三维体积感。"
-    "居中单人，朝向不变，发顶到下颌完整留边，带少量肩部，透明底，无文字。"
+)
+H41_TEXT = (
+    "在这张原照上就地转绘同一个人。保持原来的角度、表情和年龄感，做轻度立体风格化数字肖像。"
+    + _H41_DETAIL
+    + "居中单人，朝向不变，发顶到下颌完整留边，带少量肩部，透明底，无文字。"
 )
 H42 = "h4.2-portrait-v1"
-H42_TEXT = (
-    "对原照中的人物做一次材质转换。沿用原照的形状和构图，像在原图上覆盖一层与人物完全对齐的三维着色。"
+_H42_DETAIL = (
+    "像在原图上覆盖一层与人物完全对齐的三维着色。"
     "用柔和的明暗转折、细腻的哑光表面和简洁的反光，呈现轻度立体卡通质感。只简化表面纹理。"
     "脸颊到下巴的轮廓、五官的大小和位置、眉色与表情均与原照重合。"
     "头发沿用原有外缘、发际、分缝和散落的发梢，保留每处露出和遮挡。"
-    "人物和衣领上只保留清晰可见的原有物件，模糊处保留原色块。"
+)
+H42_TEXT = (
+    "对原照中的人物做一次材质转换。沿用原照的形状和构图，"
+    + _H42_DETAIL
+    + "人物和衣领上只保留清晰可见的原有物件，模糊处保留原色块。"
     "透明底，单人头肩，发顶和下巴完整留边，无文字。"
 )
 PORTRAIT_TEXTS = {H41: H41_TEXT, H42: H42_TEXT}
@@ -92,13 +99,14 @@ def poster_request(crop, group):
         raise ValueError("未知的整人对照组")
     mode = "T01" if group == "A" else "T03"
     req = lab.request(crop, "M3", mode)
-    # Replace portrait framing and orientation with the common full-length pose.
     if group == "C":
-        head = H42_TEXT.replace("原照中的人物", "原照中的头部").replace("形状和构图", "头部形状")
-        head = head.replace("人物和衣领上", "头部").removesuffix("透明底，单人头肩，发顶和下巴完整留边，无文字。")
+        head = (
+            "对原照中的头部做一次材质转换。沿用原照的头部形状，"
+            + _H42_DETAIL
+            + "头部只保留清晰可见的原有物件，模糊处保留原色块。"
+        )
     else:
-        head = H41_TEXT.replace("原来的角度、表情和年龄感", "原来的年龄感和神态")
-        head = head.removesuffix("居中单人，朝向不变，发顶到下颌完整留边，带少量肩部，透明底，无文字。")
+        head = "在这张原照上就地转绘同一个人。保持原来的年龄感和神态，做轻度立体风格化数字肖像。" + _H41_DETAIL
     req.prompt = "\n\n".join((
         "画一位从发顶到鞋底完整可见的立体卡通人物。图1只参考头部，原衣服、背景和取景均忽略。",
         head,

@@ -301,6 +301,96 @@ class RouteAExperiments(unittest.TestCase):
             self.invoke("--from-portrait", str(folder))
         self.send.assert_called_once()
 
+    def test_frozen_h4_controls(self):
+        from generation import h4_t03 as h
+
+        # Public prompt text only. Never derive these checks from a user's photo.
+        photo = self.photo.read_bytes()
+        self.assertEqual(
+            [h.portrait(photo, "M3", cropped=True, version=v).prompt_hash for v in (h.PORTRAIT, h.H41, h.H42)],
+            ["a33b39f8d5a28be129aef728faa82adbdca9e3280fd58f4a61ac6f1eab37a704",
+             "d4d0555ecb6bb2d5f01a3577fc908c65574f47e8823e5ec32a544136d3839e94",
+             "3abe157c1ec7546a666b1a5a3a55761158b018f56099df58b4283eee658708fd"])
+        for group in "ABC":
+            expected = ("57c23d5a1ab1f3c241e5606fd52300405de224df0ee32876d1eb249ef8602297" if group == "C"
+                        else "4927c7c6cb20efbce225cbc7e5bdbde5a67525e694706e5a98542f8e0bbc1145")
+            self.assertEqual(h.poster_request(photo, group).prompt_hash, expected)
+
+    def test_h43_version_and_experiment_boundaries(self):
+        from generation import poster_prompts as prompts
+
+        locks = {
+            ("M3", "h43-source-v1"): "7817e3b317c7ceb240bd8dfff8b7b08016457a6a6c70aade37eabf5be39f3f2f",
+            ("M3", "h43-turn-v1"): "1832778b5ed1600e3a9408f24bb895b58e3823220cf33c63e3fb905ec5cffdf3",
+            ("F1", "h43-source-v1"): "92084cd3b632c297ee7dede3dd25f096ed220ad9098a06051ebf154f6b0bfae9",
+            ("F1", "h43-turn-v1"): "0fd38e1b7eb5f5f6f2a84042f7785daec9b7af6e0329ce3a1d00fd906480cd03",
+        }
+        sections = {}
+        for key, expected in locks.items():
+            look, recipe = key
+            req = prompts.request(self.photo.read_bytes(), look, recipe, cropped=True)
+            self.assertEqual(req.prompt_hash, expected, "内容变化需要新增实验版本")
+            sections[key] = req.metadata["sections"]
+        for look in prompts.LOOKS:
+            a, b = [sections[look, r] for r in ("h43-source-v1", "h43-turn-v1")]
+            self.assertEqual({k for k in a if a[k] != b[k]}, {"head_view"})
+        a, b = [sections[l, "h43-source-v1"] for l in prompts.LOOKS]
+        self.assertEqual({k for k in a if a[k] != b[k]}, {"body"})
+        self.send.assert_not_called()
+
+    def test_h43_role_and_batch_guards(self):
+        from generation import poster_prompts as prompts
+
+        flags = ("--recipe", "h43-source-v1", "--run-id", "blocked")
+        for extras in (("--look", "F1"), ("--purpose", "identity_portrait"),
+                       ("--from-portrait", "other"), ("--reference-mode", "full"),
+                       ("--prompt-version", "x"), ("--repeat", "2")):
+            with self.assertRaises(SystemExit):
+                self.invoke(*flags, *extras)
+        with self.assertRaises(SystemExit):
+            self.invoke(*flags, look="F2")
+        first, second = [prompts.request(self.photo.read_bytes(), "M3", v, cropped=True)
+                         for v in prompts.RECIPES]
+        with patch.object(prompts, "request", side_effect=[first, second]), self.assertRaises(SystemExit):
+            self.invoke(*flags, "--photo", str(self.photo), "--max-calls", "2")
+        first.references.reverse()
+        with self.assertRaises(ValueError):
+            prompts.describe(first, get_provider("seedream55_person"))
+        self.send.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_h43_actual_payload_and_review(self):
+        from generation import route_a_lab as lab
+
+        for look in ("M3", "F1"):
+            for route in ("seedream55_person", "qwen30_person"):
+                recipe = "h43-source-v1" if look == "M3" else "h43-turn-v1"
+                run = look + route
+                self.assertEqual(self.invoke("--recipe", recipe, "--run-id", run, route=route, look=look), 0)
+                payload = json.loads(self.send.call_args.args[0].data)
+                if route == "seedream55_person":
+                    text, images = payload["prompt"], payload["image"]
+                    self.assertIn("透明底", text)
+                else:
+                    parts = payload["input"]["messages"][0]["content"]
+                    text, images = parts[-1]["text"], [part["image"] for part in parts[:-1]]
+                    self.assertIn("纯白底", text)
+                self.assertEqual(len(images), 2)
+                self.assertEqual(images[1], lab.reference(look, "T03").data_url)
+                report = json.loads((self.output / run / "report.json").read_text())
+                plan, row = report["plan"], report["results"][0]
+                self.assertEqual((plan["roles"], plan["input_images_per_request"], plan["reference_mode"]),
+                                 (["identity", "style_pose"], 2, "T03"))
+                self.assertEqual(text, plan["prompt"])
+                self.assertEqual(row["prompt"], "\n".join(plan["sections"].values()))
+                self.assertEqual(plan["body_reference_hash"], row["provenance"]["inputs"][1][1])
+                self.assertEqual(evaluation.digest(text.encode()), plan["sent_prompt_hash"])
+                self.assertEqual(plan["sent_prompt_hash"], row["provenance"]["sent_prompt_hash"])
+                self.assertEqual(row["vehicle_qa"]["verdict"], "PASS")
+                review = json.loads((self.output / run / row["review_file"]).read_text())
+                self.assertEqual(review["identity"], "未评审")
+        self.assertEqual(self.send.call_count, 4)
+
     def test_h4_common_text_varied_inputs(self):
         from generation import h4_t03
 
