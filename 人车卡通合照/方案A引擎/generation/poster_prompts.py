@@ -23,9 +23,22 @@ VARIANTS = {
     "h46-sculpt-v1": ("h46-scale-v1", "h46-v1", {"style"}),
     "h47-detail-v1": ("h46-sculpt-v1", "h47-v1", {"accessories"}),
     "h47-paint-v1": ("h47-detail-v1", "h47-v1", {"style"}),
+    "h47-paint-32-v1": ("h47-paint-v1", "h47-ratio-v1", {"proportions"}),
 }
 RECIPES = (*CONTROLS, *VARIANTS)
 LOOKS = ("M3", "F1")
+
+# Only these pinned recipes can run in the isolated browser trial.
+LOCAL_PROMPTS = {
+    "h47-paint-v1": {
+        "M3": "ce11f1f120e39b4e9498c48918b6bd59519eca76d78e139a5d9fc9f0b552e457",
+        "F1": "fb43285784672820298c313f23f253e6babea547fc45e6b2f78ff9e8eb0f1d5d",
+    },
+    "h47-paint-32-v1": {
+        "M3": "9a011ac88b436874af9523f759a9abf2ef04f8f555f849231dd556d5ba3ad175",
+        "F1": "b833550202645cdfaad2c169b6b21f0e34c2b9f5f2fc281ab5ab083d3fa9ec80",
+    },
+}
 ORDER = ("sources", "face", "hair", "accessories", "expression", "head_view",
          "style", "body", "proportions", "output")
 

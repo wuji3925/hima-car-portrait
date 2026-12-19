@@ -371,6 +371,7 @@ class RouteAExperiments(unittest.TestCase):
             "h46-scale-v1": "9f47220391bd0638448b067845db0c70c2a8b119719c699e49102c2688ee6592",
             "h46-sculpt-v1": "8c9bbb133635d08b7f0f8f34814268ec25187d87ed01e0e76970c055af135d5c",
             "h47-detail-v1": "0ae15f8e1c5b163228a458be28c6e26eb8adcbed8a28d45c2c7c37fbf103cc3a",
+            "h47-paint-32-v1": "9a011ac88b436874af9523f759a9abf2ef04f8f555f849231dd556d5ba3ad175",
             "h47-paint-v1": "ce11f1f120e39b4e9498c48918b6bd59519eca76d78e139a5d9fc9f0b552e457",
         }
         self.assertEqual(set(locks), set(prompts.VARIANTS))

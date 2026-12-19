@@ -13,10 +13,7 @@ RECIPE = "h47-paint-v1"
 PROVIDER = "seedream55_person"
 MODEL = "doubao-seedream-5-5-261028"
 DETECTOR_SHA = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
-PROMPTS = {
-    "M3": "ce11f1f120e39b4e9498c48918b6bd59519eca76d78e139a5d9fc9f0b552e457",
-    "F1": "fb43285784672820298c313f23f253e6babea547fc45e6b2f78ff9e8eb0f1d5d",
-}
+PROMPTS = poster_prompts.LOCAL_PROMPTS
 
 
 def trial_id(host, route, env, model_path):
@@ -58,13 +55,13 @@ def crop(data, model_path):
     return identity_person.crop_identity_box(photo, face)
 
 
-def request(data, choice):
+def request(data, choice, *, recipe=RECIPE):
     if (choice["provider"] != PROVIDER or choice["person_model"] != MODEL or
-            choice["prompt_version"] != RECIPE or choice["reference_mode"] != "T03"):
+            recipe not in PROMPTS or choice["prompt_version"] != recipe or choice["reference_mode"] != "T03"):
         raise ValueError("整人实验任务配置不符")
-    req = poster_prompts.request(data, choice["look"], RECIPE, cropped=True)
+    req = poster_prompts.request(data, choice["look"], recipe, cropped=True)
     provider = get_provider(PROVIDER)
-    if (req.prompt_hash != PROMPTS[choice["look"]] or provider.prompt(req) != req.prompt
+    if (req.prompt_hash != PROMPTS[recipe][choice["look"]] or provider.prompt(req) != req.prompt
             or provider.cfg["model"] != MODEL
             or provider._endpoint() != "https://ark.cn-beijing.volces.com/api/v3/images/generations"):
         raise ValueError("模型、提示词或服务地址变化，停止提交")

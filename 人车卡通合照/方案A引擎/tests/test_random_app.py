@@ -157,6 +157,17 @@ class RandomAppTests(unittest.TestCase):
             crop.assert_called_once_with(b"cleaned", require_single=True)
 
     def test_h47_local_rejects_legacy_consent_and_freezes_both_looks(self):
+        self._check_h47("h47-paint-v1")
+
+    def test_h47_local_ratio_trial_has_independent_consent(self):
+        with patch.object(app, "TRIAL_DETECTOR", Path("fixture")):
+            previous = app.consent_id("seedream55_person")
+            with patch.object(app, "TRIAL_RECIPE", "h47-paint-32-v1"):
+                self.assertNotEqual(previous, app.consent_id("seedream55_person"))
+        with patch.object(app, "TRIAL_RECIPE", "h47-paint-32-v1"):
+            self._check_h47("h47-paint-32-v1")
+
+    def _check_h47(self, recipe):
         route = "seedream55_person"
         old_consent = app.consent_id(route)
         env = dict(HIMA_PERSON_PROVIDER=route, HIMA_WEB_BUDGET_ID="test47",
@@ -181,7 +192,7 @@ class RandomAppTests(unittest.TestCase):
                     app.finish_job(job)
                 req = run.call_args.args[0]
                 self.assertEqual([r.role for r in req.references], ["identity", "style_pose"])
-                self.assertEqual(req.metadata["prompt_version"], "h47-paint-v1")
+                self.assertEqual(req.metadata["prompt_version"], recipe)
                 self.assertEqual(req.look_id, look)
                 run.call_args.kwargs["before_submit"]()
                 with self.assertRaises(app.WebBudgetBlocked):

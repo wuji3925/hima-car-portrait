@@ -2,6 +2,7 @@
 import re
 
 from .trial_budget import TrialBudget
+from .poster_prompts import LOCAL_PROMPTS
 
 
 class WebBudgetBlocked(ValueError):
@@ -29,7 +30,7 @@ def reserve_submission(root, env, task_id, choice, req):
         raise WebBudgetBlocked("网页预算已变化，旧任务不得跨额度提交")
     paired = choice.get("reference_mode") == "T03"
     if paired and (not current or current["unit_fen"] < 23 or route != "seedream55_person"
-                   or choice.get("prompt_version") != "h47-paint-v1"
+                   or choice.get("prompt_version") not in LOCAL_PROMPTS
                    or req.metadata["prompt_version"] != choice["prompt_version"]
                    or req.metadata["reference_mode"] != "T03"):
         raise WebBudgetBlocked("整人实验额度或版本不符")

@@ -44,6 +44,7 @@ from generation.heic_upload import decode_heic
 from generation.paths import REPO
 
 TRIAL_DETECTOR = None
+TRIAL_RECIPE = local_portrait.RECIPE
 
 ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs("web_trial").items()}}
 
@@ -62,7 +63,7 @@ def active_route():
 
 def consent_id(route):
     if TRIAL_DETECTOR:
-        return "photo-use-v3/" + route + "/" + local_portrait.RECIPE
+        return "photo-use-v3/" + route + "/" + TRIAL_RECIPE
     return "photo-use-v2/" + route
 
 
@@ -221,7 +222,7 @@ def finish_job(job):
         cropped = ROOT / (job["photo"] + ".png")
         source = cropped if cropped.exists() else ROOT / (job["photo"] + ".jpg")
         if TRIAL_DETECTOR:
-            req = local_portrait.request(cropped.read_bytes(), choice)
+            req = local_portrait.request(cropped.read_bytes(), choice, recipe=TRIAL_RECIPE)
         else:
             req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
                                cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
@@ -348,7 +349,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "image/jpeg", (APP / "assets/cover.jpg").read_bytes())
         if path == "/api/config":
             route = active_route()
-            label = ROUTES[route] + ("（H4.7，自拍裁切和去头服装图）" if TRIAL_DETECTOR else "")
+            label = ROUTES[route]
+            if TRIAL_DETECTOR:
+                name = "H4.7" if TRIAL_RECIPE == local_portrait.RECIPE else "H4.7 · 32%"
+                label += f"（{name}，自拍裁切和去头服装图）"
             return self.json(200, {"mode": label, "consent": consent_id(route),
                 "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
@@ -436,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
                     choice.update(provider=route, person_model=route_model(route), consent=consent_id(route), reference_mode="photo_only",
                                   prompt_version=PHOTO_PROMPT_VERSION)
                     if TRIAL_DETECTOR:
-                        choice.update(reference_mode="T03", prompt_version=local_portrait.RECIPE)
+                        choice.update(reference_mode="T03", prompt_version=TRIAL_RECIPE)
                     budget = configured_budget(os.environ, route)
                     if budget:
                         choice["web_budget"] = budget
@@ -454,17 +458,22 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global TRIAL_DETECTOR, ROOT, DB
+    global TRIAL_DETECTOR, TRIAL_RECIPE, ROOT, DB
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--h47-local", type=Path, metavar="YUNET_ONNX",
                         help="仅在 127.0.0.1 开启 H4.7 双图试验，需独立预算与本机检测器")
+    parser.add_argument("--h47-recipe", choices=tuple(local_portrait.PROMPTS),
+                        help="选择已冻结的本机双图配方，默认保留 H4.7 薄涂原版")
     args = parser.parse_args()
+    if args.h47_recipe and not args.h47_local:
+        parser.error("--h47-recipe 只能用于 --h47-local 试验")
     route = active_route()
     if args.h47_local:
         name = local_portrait.trial_id(args.host, route, os.environ, args.h47_local)
         TRIAL_DETECTOR = args.h47_local.resolve()
+        TRIAL_RECIPE = args.h47_recipe or local_portrait.RECIPE
         ROOT = REPO / "output" / "portrait_upload_trials" / name
         DB = ROOT / "jobs.sqlite3"
     if not configured_budget(os.environ, route) and route != "comfyui":
