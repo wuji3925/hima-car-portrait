@@ -111,7 +111,7 @@ def reviewed_portrait(req, route, folder):
     return from_portrait_request(portrait, req.look_id, source)
 
 
-def run_person(req, route, folder, *, expected_model=None):
+def run_person(req, route, folder, *, expected_model=None, before_submit=None):
     """同步服务直接生成；异步服务先持久化编号，再按编号获取结果。"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -152,10 +152,15 @@ def run_person(req, route, folder, *, expected_model=None):
         else:
             if not provider.available():
                 raise ProviderUnavailable("人物服务尚未配置")
+            # Only a fresh synchronous submission consumes quota. Never charge local recovery.
+            if before_submit is not None:
+                before_submit()
             write_state(state, dict(info, stage="submitting"))
             response = provider.generate(req)
             raw = response.image
             info["alpha_source"] = response.parameters.get("alpha_source")
+            if response.parameters.get("usage"):
+                info["usage"] = response.parameters["usage"]
             if response.parameters.get("request_id"):
                 info["request_id"] = response.parameters["request_id"]
         info["latency_ms"] = round((time.monotonic() - start) * 1000)

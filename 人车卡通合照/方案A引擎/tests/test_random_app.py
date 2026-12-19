@@ -85,6 +85,63 @@ class RandomAppTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     app.active_route()
 
+    def test_budget_is_separate_from_jobs_and_not_charged_for_recovery(self):
+        env = dict(HIMA_PERSON_PROVIDER="seedream55_person", HIMA_WEB_BUDGET_ID="private-test",
+                   HIMA_WEB_BUDGET_FEN="18", HIMA_WEB_UNIT_FEN="18")
+        owner = next(iter(self.jar)).value
+        pid = app.store_photo(Image.new("RGB", (80, 80), "gray"), owner)
+        data = dict(photo_id=pid, gender="男", consent=app.consent_id("seedream55_person"))
+        with patch.dict(os.environ, env), patch("generation.person_runner.get_provider") as factory:
+            adapter = factory.return_value
+            adapter.cfg = {
+                "model": app.provider_configs("web_trial")["seedream55_person"]["model"]}
+            adapter.prompt.side_effect = lambda req: req.prompt
+            figure = Image.new("RGBA", (1024, 1536))
+            ImageDraw.Draw(figure).ellipse((200, 60, 820, 1460), fill="teal")
+            adapter.generate.return_value = RawGeneration(figure, "seedream55_person", "demo", 1)
+            def submit(key):
+                return self.post("/api/tasks", dict(data, request_id=key * 32))["task_id"]
+            # Budget must come from the server, never accept a client override.
+            data["web_budget"] = {"max_fen": 99999}
+            first = submit("a")
+            self.assertEqual(submit("a"), first)
+            with app.connection() as db:
+                row = dict(db.execute("SELECT * FROM jobs WHERE id=?", (first,)).fetchone())
+            with patch.object(app, "route_model", return_value=adapter.cfg["model"]):
+                app.finish_job(row)
+                app.finish_job(row)
+                with app.connection() as db:
+                    db.execute("UPDATE jobs SET expires=?", (time.time() - 1,))
+                app.clean()
+                second = submit("b")
+                self.assertTrue(app.process_next())
+                state = json.load(self.http.open(self.base + "/api/tasks/" + second))
+                self.assertEqual(state["stage"], "failed")
+                self.assertIn("额度", state["error"])
+            adapter.generate.assert_called_once()
+            self.assertEqual(len(adapter.generate.call_args.args[0].references), 1)
+
+    def test_web_budget_partial_configuration_and_changes_are_rejected(self):
+        from generation.web_budget import configured_budget, reserve_submission, WebBudgetBlocked
+        route = "seedream55_person"
+        env = {"HIMA_WEB_BUDGET_ID": "x", "HIMA_WEB_BUDGET_FEN": "36"}
+        with self.assertRaises(WebBudgetBlocked):
+            configured_budget(env, route)
+        env["HIMA_WEB_UNIT_FEN"] = "17"
+        with self.assertRaises(WebBudgetBlocked):
+            configured_budget(env, route)
+        env["HIMA_WEB_UNIT_FEN"] = "18"
+        choice = dict(provider=route, web_budget=configured_budget(env, route))
+        with self.assertRaises(WebBudgetBlocked):
+            reserve_submission(app.ROOT, {}, "id", choice, None)
+
+    def test_upload_slots_reject_before_decode(self):
+        with patch.object(app, "UPLOAD_SLOTS", threading.BoundedSemaphore(0)), patch.object(app, "identity_crop") as crop:
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post("/api/photos", {"image": "data:image/png;base64,AQ=="})
+            self.assertEqual(caught.exception.code, 429)
+            crop.assert_not_called()
+
     def test_web_provider_migration(self):
         source = Image.new("RGB", (250, 250), "gray")
         buf = io.BytesIO()
