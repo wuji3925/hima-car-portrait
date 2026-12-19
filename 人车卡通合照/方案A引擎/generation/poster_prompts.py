@@ -4,13 +4,27 @@ from __future__ import annotations
 import base64
 import json
 
+from . import person
 from .paths import GENERATION
-from .person_request import digest, make_request
+from .person_request import digest, identity_reference, person_envelope
+from .pose_reference import reference
 
-RECIPES = {
+# Standalone controls never inherit a changing default. Deltas target one frozen parent.
+CONTROLS = {
     "h43-source-v1": ("h43-v1", "source"),
     "h43-turn-v1": ("h43-v1", "turn"),
 }
+VARIANTS = {
+    "h44-material-v1": ("h43-source-v1", "h44-v1", {"style"}),
+    "h44-soft-v1": ("h43-source-v1", "h44-v1", {"style"}),
+    "h45-relight-v1": ("h43-source-v1", "h45-v1", {"style"}),
+    "h45-edit-v1": ("h45-relight-v1", "h45-v1", {"sources"}),
+    "h46-scale-v1": ("h45-relight-v1", "h46-v1", {"proportions"}),
+    "h46-sculpt-v1": ("h46-scale-v1", "h46-v1", {"style"}),
+    "h47-detail-v1": ("h46-sculpt-v1", "h47-v1", {"accessories"}),
+    "h47-paint-v1": ("h47-detail-v1", "h47-v1", {"style"}),
+}
+RECIPES = (*CONTROLS, *VARIANTS)
 LOOKS = ("M3", "F1")
 ORDER = ("sources", "face", "hair", "accessories", "expression", "head_view",
          "style", "body", "proportions", "output")
@@ -20,7 +34,19 @@ def sections(recipe, look):
     """Only the body and, in the turn control, direction may depend on look."""
     if recipe not in RECIPES or look not in LOOKS:
         raise ValueError("不支持的整人实验版本或造型")
-    version, direction = RECIPES[recipe]
+    if recipe in VARIANTS:
+        parent, catalog_id, allowed = VARIANTS[recipe]
+        path = GENERATION / "prompts" / f"{catalog_id}.json"
+        variants = json.loads(path.read_text(encoding="utf-8"))
+        delta = variants.get(recipe) if isinstance(variants, dict) else None
+        if not isinstance(delta, dict) or set(delta) != allowed or not allowed <= set(ORDER):
+            raise ValueError("实验改动超出指定模块")
+        base = sections(parent, look)
+        for field, text in delta.items():
+            if not isinstance(text, str) or not text.strip() or "\n" in text or text == base[field]:
+                raise ValueError("无效的实验段落")
+        return {**base, **delta}
+    version, direction = CONTROLS[recipe]
     path = GENERATION / "prompts" / f"{version}.json"
     catalog = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(catalog, dict) or catalog.pop("version", None) != version or set(catalog) != set(ORDER):
@@ -40,14 +66,11 @@ def sections(recipe, look):
 
 
 def request(photo, look, recipe, *, cropped=False):
-    from .route_a_lab import reference
-
     blocks = sections(recipe, look)
-    req = make_request(photo, look, {}, cropped=cropped, purpose="full_person")
-    req.references.append(reference(look, "T03"))
-    req.prompt = "\n".join(blocks.values())
-    req.prompt_hash = digest(req.prompt.encode())
-    req.metadata.update(prompt_version=recipe, reference_mode="T03", sections=blocks)
+    refs = [identity_reference(photo, cropped=cropped), reference(look, "T03")]
+    req = person_envelope(photo, look, person.specs()["version"], refs, "\n".join(blocks.values()),
+                          purpose="full_person", version=recipe, reference_mode="T03")
+    req.metadata["sections"] = blocks
     return req
 
 
@@ -60,8 +83,13 @@ def describe(req, provider):
     if "\n".join(blocks.values()) != req.prompt or digest(req.prompt.encode()) != req.prompt_hash:
         raise ValueError("提示词与版本记录不一致")
     plate = base64.b64decode(req.references[1].data_url.split(",", 1)[1], validate=True)
-    return {"sections": blocks, "body_reference_hash": digest(plate), "prompt_hash": req.prompt_hash,
+    info = {"sections": blocks, "body_reference_hash": digest(plate), "prompt_hash": req.prompt_hash,
             "sent_prompt_hash": digest(sent.encode())}
+    recipe = req.metadata["prompt_version"]
+    if recipe in VARIANTS:
+        parent, _, changed = VARIANTS[recipe]
+        info.update(parent_recipe=parent, changed_sections=sorted(changed))
+    return info
 
 
 if __name__ == "__main__":

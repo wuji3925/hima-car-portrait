@@ -10,10 +10,10 @@ import build_manifest
 import compose
 import labeling
 import qa
-from PIL import Image
 
 from .paths import REPO
-from .person_request import PROVIDERS, digest, get_provider, image_ref, make_request
+from .pose_reference import reference
+from .person_request import PROVIDERS, digest, get_provider, make_request
 from .person_runner import run_person, write_state
 
 LAB = REPO / "Route-A-Lab"
@@ -59,18 +59,6 @@ def matrix(config):
 
 def prompt(look):
     return "\n\n".join([PROTOCOL["identity"], PROTOCOL["style"], PROTOCOL["looks"][look]["action"]])
-
-
-def reference(look, group):
-    if group == "T01":
-        return None
-    path = LAB / "references" / look / f"{group}.png"
-    if digest(path.read_bytes()) != read(LAB / "references/index.json")[look]["files"][path.name]:
-        raise ValueError("参考图与登记版本不符")
-    with Image.open(path) as im:
-        if im.size != (768, 1152):
-            raise ValueError("参考图画布错误")
-        return image_ref(im.convert("RGB"), "style_pose")
 
 
 def request(crop, look, group):

@@ -14,6 +14,7 @@ import qa
 from . import person, poster_prompts
 from .contracts import ValidationFailed
 from .paths import REPO
+from .trial_budget import TrialBudget
 
 from .person_request import (PROVIDERS, PROMPT_VERSIONS, digest, get_provider, make_request,
                              pending_review, resolve_version)
@@ -31,7 +32,7 @@ def main(argv=None):
                         help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
     parser.add_argument("--recipe", choices=("h4-t03", "h4.1-portrait", "h4.2-portrait", *poster_prompts.RECIPES),
-                        help="H4 可评审后续作 T03，H4.1 和 H4.2 仅限肖像，H4.3 直接从自拍与 T03 画整人")
+                        help="H4 可评审后续作 T03，H4.1 和 H4.2 仅限肖像，整人配方直接从自拍与 T03 画整人")
     parser.add_argument("--purpose", choices=("full_person", "identity_portrait", "bust_p1", "bust_p2"),
                         default="full_person")
     parser.add_argument("--cropped", action="store_true", help="复用已检查的单人脸裁切，跳过二次检测")
@@ -39,6 +40,10 @@ def main(argv=None):
     parser.add_argument("--from-portrait", type=Path, help="已通过评审的单个肖像案例目录")
     parser.add_argument("--run-id", help="首次执行使用唯一批次名，禁止重复提交同批次")
     parser.add_argument("--max-calls", type=int, help="本次命令获准的最大调用数")
+    parser.add_argument("--budget-id", help="同一授权的所有批次复用此编号")
+    parser.add_argument("--budget-fen", type=int, help="跨批次总费用上限，单位分")
+    parser.add_argument("--budget-calls", type=int, help="同一授权的累计请求上限")
+    parser.add_argument("--unit-fen", type=int, help="每次请求按供应商单价保守预占，单位分")
     args = parser.parse_args(argv)
     if not 1 <= args.repeat <= 3 or not all(p.is_file() for p in args.photo):
         parser.error("请核对照片路径；每组重复次数为 1 至 3")
@@ -50,7 +55,7 @@ def main(argv=None):
     if poster_trial:
         if (args.from_portrait or args.prompt_version is not None or args.reference_mode != "photo_only"
                 or args.purpose != "full_person" or len(looks) != 1 or looks[0] not in poster_prompts.LOOKS):
-            parser.error("H4.3 只允许单款 M3 或 F1 整人实验，自动配对 T03，不可附加其他参考或续作")
+            parser.error("整人配方只允许单款 M3 或 F1 整人实验，自动配对 T03，不可附加其他参考或续作")
     elif args.recipe:
         from . import h4_t03
         if args.recipe != "h4-t03" and (args.from_portrait or args.purpose != "identity_portrait"):
@@ -136,11 +141,34 @@ def main(argv=None):
                     prompt=provider.prompt(example))
     if poster_trial:
         plan.update(batch_description)
+    budget = None
+    limits = (args.budget_fen, args.budget_calls, args.unit_fen)
+    if (args.budget_id is not None or any(x is not None for x in limits)
+            or (args.execute and args.recipe in poster_prompts.VARIANTS)):
+        if (not poster_trial or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.budget_id or "")
+                or not all(x and x > 0 for x in limits)):
+            parser.error("整人实验预算需同时指定 --budget-id、--budget-fen、--budget-calls、--unit-fen")
+        if args.provider == "seedream55_person" and args.unit_fen < 5 * images + 13:
+            parser.error("单次预占不足以支付当前输入与 1024×1536 输出")
+        total = count * args.unit_fen
+        if count > args.budget_calls or total > args.budget_fen:
+            parser.error("本批超出授权的费用或次数")
+        plan["budget"] = dict(id=args.budget_id, max_fen=args.budget_fen, max_calls=args.budget_calls,
+                              unit_fen=args.unit_fen, batch_fen=total)
     print(json.dumps(plan, ensure_ascii=False, indent=2), flush=True)
     if not args.execute:
         return 0
     if not provider.available():
         parser.error("缺少本机环境变量配置；本次 API 调用数为零")
+    if "budget" in plan:
+        try:
+            budget = TrialBudget(REPO / "output" / "trial_budgets" / args.budget_id,
+                                 max_fen=args.budget_fen, max_calls=args.budget_calls)
+            spent = budget.summary()
+        except ValueError as exc:
+            parser.error(str(exc))
+        if spent["fen"] + total > args.budget_fen or spent["calls"] + count > args.budget_calls:
+            parser.error("该授权剩余费用或次数不足以执行整批请求")
     manifest = build_manifest.load_or_build()
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -167,9 +195,15 @@ def main(argv=None):
                     record.update(prompt_hash=req.prompt_hash, prompt=req.prompt, photo_sha256=digest(photo),
                                   reference_mode=req.metadata["reference_mode"])
                     case_dir = folder / case
+                    if budget:
+                        budget.reserve(f"{args.run_id}/{case}", args.unit_fen)
+                        record["reserved_fen"] = args.unit_fen
                     layer_path, info = run_person(req, args.provider, case_dir, expected_model=plan["model"])
                     record.update(model=info["model"], latency_ms=info["latency_ms"], provenance=info,
                                   image=str(layer_path.relative_to(folder)), review_file=f"{case}/review.json")
+                    if budget and args.provider == "seedream55_person" and info.get("usage") != {
+                            "input_images": images, "generated_images": 1}:
+                        raise ValidationFailed("计费回执不完整或与预检不符，停止本批")
                     write_state(case_dir / "review.json", dict(pending_review(args.purpose),
                                                                result_sha256=info["result_sha256"]))
                     if args.purpose == "full_person":

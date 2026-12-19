@@ -350,7 +350,7 @@ class RouteAExperiments(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.invoke(*flags, look="F2")
         first, second = [prompts.request(self.photo.read_bytes(), "M3", v, cropped=True)
-                         for v in prompts.RECIPES]
+                         for v in prompts.CONTROLS]
         with patch.object(prompts, "request", side_effect=[first, second]), self.assertRaises(SystemExit):
             self.invoke(*flags, "--photo", str(self.photo), "--max-calls", "2")
         first.references.reverse()
@@ -358,6 +358,79 @@ class RouteAExperiments(unittest.TestCase):
             prompts.describe(first, get_provider("seedream55_person"))
         self.send.assert_not_called()
         self.assertFalse(self.output.exists())
+
+    def test_poster_variants_only_modify_the_named_paragraph(self):
+        from generation import poster_prompts as prompts
+
+        # Frozen text digests only. Check both looks against the same declared change.
+        locks = {
+            "h44-material-v1": "6159a6f8f4c11afd57af5b1f92148abb62e9a32806247c9688754cb05a9d6e1c",
+            "h44-soft-v1": "486d15b7c0a7a11340d5a9cc2f3e028a1051ceaba2220a249d902e6ec6c0a0f5",
+            "h45-relight-v1": "4728bdbb048c79874bb80e4d9dc1a0f86d3c8aa6723a9615d948bedc7e9e6dd0",
+            "h45-edit-v1": "a063b43fb861f86c5d6a6f2c09f64597a72bc5552e8578348ed72de75e95b5e0",
+            "h46-scale-v1": "9f47220391bd0638448b067845db0c70c2a8b119719c699e49102c2688ee6592",
+            "h46-sculpt-v1": "8c9bbb133635d08b7f0f8f34814268ec25187d87ed01e0e76970c055af135d5c",
+            "h47-detail-v1": "0ae15f8e1c5b163228a458be28c6e26eb8adcbed8a28d45c2c7c37fbf103cc3a",
+            "h47-paint-v1": "ce11f1f120e39b4e9498c48918b6bd59519eca76d78e139a5d9fc9f0b552e457",
+        }
+        self.assertEqual(set(locks), set(prompts.VARIANTS))
+        for recipe, (parent, _, changed) in prompts.VARIANTS.items():
+            self.assertEqual(len(changed), 1)
+            for look in prompts.LOOKS:
+                a, b = prompts.sections(parent, look), prompts.sections(recipe, look)
+                self.assertEqual({k for k in a if a[k] != b[k]}, changed)
+                self.assertEqual(tuple(b), prompts.ORDER)
+                if look == "M3":
+                    self.assertEqual(evaluation.digest("\n".join(b.values()).encode()), locks[recipe])
+                else:
+                    male = prompts.sections(recipe, "M3")
+                    self.assertEqual({k for k in b if b[k] != male[k]}, {"body"})
+        self.send.assert_not_called()
+
+    def test_experiment_budget_and_receipts(self):
+        from generation.trial_budget import TrialBudget
+
+        flags = ("--recipe", "h44-material-v1")
+        limits = ("--budget-id", "pilot", "--budget-calls", "3", "--budget-fen", "46", "--unit-fen", "23")
+        self.assertEqual(self.invoke(*flags, *limits, execute=False), 0)
+        self.assertFalse((self.root / "output").exists())
+        for bad in ((), limits[:-1] + ("22",), ("--budget-id", "../pilot", *limits[2:])):
+            with self.assertRaises(SystemExit):
+                self.invoke("--run-id", "blocked", *flags, *bad)
+        self.send.assert_not_called()
+
+        def response(req, **kwargs):
+            data = json.loads(self.response(req, **kwargs).read())
+            data["usage"] = {"input_images": 2, "generated_images": 1, "extra": "never-store"}
+            return io.BytesIO(json.dumps(data).encode())
+        self.send.side_effect = response
+        with patch("generation.person_request.render_full_person", side_effect=AssertionError("V9 dependency")):
+            self.assertEqual(self.invoke("--run-id", "first", *flags, *limits), 0)
+        report = json.loads((self.output / "first/report.json").read_text())
+        row = report["results"][0]
+        self.assertEqual(row["reserved_fen"], 23)
+        self.assertEqual(row["provenance"]["usage"], {"input_images": 2, "generated_images": 1})
+        self.assertEqual(report["plan"]["budget"]["batch_fen"], 23)
+        self.assertTrue(row["technical_pass"])
+        with self.assertRaises(SystemExit):
+            self.invoke("--run-id", "over", *flags, *limits, "--repeat", "2", "--max-calls", "2")
+        self.assertFalse((self.output / "over").exists())
+        self.send.side_effect = TimeoutError()
+        self.assertEqual(self.invoke("--run-id", "second", *flags, *limits), 1)
+        with self.assertRaises(SystemExit):
+            self.invoke("--run-id", "third", *flags, *limits)
+        ledger = TrialBudget(self.root / "output/trial_budgets/pilot", max_fen=46, max_calls=3)
+        self.assertEqual(ledger.summary()["fen"], 46)
+        self.assertEqual(self.send.call_count, 2)
+
+    def test_missing_usage_stops_costed_series(self):
+        flags = ("--recipe", "h44-soft-v1", "--budget-id", "series", "--budget-calls", "2",
+                 "--budget-fen", "46", "--unit-fen", "23", "--repeat", "2", "--max-calls", "2")
+        self.assertEqual(self.invoke("--run-id", "series", *flags), 1)
+        row = json.loads((self.output / "series/report.json").read_text())["results"][0]
+        self.assertFalse(row["technical_pass"])
+        self.assertIn("计费回执", row["error"])
+        self.send.assert_called_once()
 
     def test_h43_actual_payload_and_review(self):
         from generation import route_a_lab as lab
