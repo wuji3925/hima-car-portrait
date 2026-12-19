@@ -1,5 +1,20 @@
 # 路线 A 人物实验
 
+## 2026-12-20 · 本地车门交互试验
+
+在方案 A 引擎目录，用同一份已完成的 H4.7 薄涂、T03、V3 任务制作对照。无需 API Key，不读取自拍，不发请求。检测器沿用[本机上传试验](../人车卡通合照/方案A引擎/app/README.md#本机-h47-上传试验)指定文件。输入目录须保留 generation.json、person.png、adjusted.png、poster.png。选择尚不存在的私有输出目录。
+
+```sh
+python -m generation.contact_review --job "$JOB" --detector "$YUNET_ONNX" --output "$NEW_OUTPUT"
+```
+
+先核对回图与实发提示词摘要、重跑 V3 并比对整人层，再逐像素重建当前网页海报。输出原片 before.png、交互版 poster.png、qa.json。检查 combination.door_contact 中的原点、终点和触点，再看报告里的共同车身像素数。保留人物待审状态。
+
+- **标定**　[车门交互源表](../人车卡通合照/车模穿搭与站位_V4/车门交互.json)坐标基于 1252×939 原画布。frame 是车辆绘制矩形 x、y、宽、高。crop 是源车图裁切框。front_handle 是前门把手左、上、右、下边界，右下开区间。连体把手只取前门侧。rear_panel 是髋部高度的后门有效横向范围，rear_hub_x 为后轮轮心近似横坐标。车型或车图变动后应逐色复核，运行 `python build_manifest.py` 与 `python check_manifest.py`。仅画幅、裁切和位置相同无法保证新母版的把手未变。
+- **女款**　从 F1 透明图层的右伸手轮廓取指尖，先整人平移到把手横向约 53%、纵向约 32% 处。超出落地区时才尝试最多 10% 的整体等比调整，禁止局部拉伸。轮廓不可靠、把手被遮过多或无法落地则停止。把手可见率按标定矩形中人物透明度低于 128 的像素占比估算。
+- **男款**　沿用 M3 旧站位。在没有旧站位的预览车上，让髋部对准后门中段并给后轮留出空间。按鞋底轮廓落影，避免把抬起的鞋也压在地面上。
+- **扩展预览**　复用 `compose.compose`，输入已复核的 adjusted.png 作为 `person_override`，显式指定 `door_contact=True`。无 V4 站位或未放行车色还需单独传入 `allow_unreviewed=True`，仅供离线试排。此时用 `qa.verify` 检查每次合成，按 `combo["door_contact"]["preview_only"]` 区分原车池和研究预览。模板验证使用 `generation.person.template`，不能替代真实回图。验收结果见 [STATUS](../STATUS.md)。
+
 ## 2026-12-19 · 原版薄涂与本地颈肩校正
 
 最新试验入口为[隔离网页](../人车卡通合照/方案A引擎/app/README.md#原版薄涂加本地颈肩校正)的 `--h47-fit`，只配合原版 `h47-paint-v1` 使用。M3、F1 仍为自拍头部裁切加 T03 去头服装图。两张海报来自同一份回图，同车同景。独立的模型请求不能作为局部调整的严格前后对照。[本轮统计](../STATUS.md)不混入历史图层回放。
