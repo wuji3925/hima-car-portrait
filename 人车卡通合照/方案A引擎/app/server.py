@@ -42,6 +42,7 @@ from generation.web_budget import WebBudgetBlocked, configured_budget, reserve_s
 from generation import local_portrait, neck_fit
 from generation.heic_upload import decode_heic
 from generation.paths import REPO
+from generation.studio_invite import StudioInvite
 
 TRIAL_DETECTOR = None
 TRIAL_RECIPE = local_portrait.RECIPE
@@ -49,6 +50,7 @@ TRIAL_FIT = False
 FIT_VERSION = neck_fit.VERSION
 TRIAL_STUDIO = False
 STUDIO_VERSION = compose.STUDIO_VERSION
+INVITE: StudioInvite | None = None
 
 ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs("web_trial").items()}}
 
@@ -69,7 +71,8 @@ def consent_id(route):
     if TRIAL_DETECTOR:
         return (f"photo-use-v3/{route}/{TRIAL_RECIPE}"
                 + ("/" + FIT_VERSION if TRIAL_FIT else "")
-                + ("/" + STUDIO_VERSION if TRIAL_STUDIO else ""))
+                + ("/" + STUDIO_VERSION if TRIAL_STUDIO else "")
+                + ("/phone-v1" if INVITE else ""))
     return "photo-use-v2/" + route
 
 
@@ -361,6 +364,9 @@ class Handler(BaseHTTPRequestHandler):
             cookie.load(self.headers.get("Cookie", ""))
         except Exception:
             pass
+        if INVITE:
+            name = "__Host-hima_studio"
+            return INVITE.viewer(cookie[name].value) if name in cookie else None
         token = cookie["hima_session"].value if "hima_session" in cookie else ""
         if not re.fullmatch("[a-f0-9]{64}", token):
             token = secrets.token_hex(32)
@@ -375,9 +381,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
             "default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'")
-        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-        self.send_header("Set-Cookie", "hima_session=" + self.session +
-                         "; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400" + secure)
+        if INVITE:
+            self.send_header("X-Robots-Tag", "noindex, nofollow, noarchive")
+            if self.session:
+                self.send_header("Set-Cookie", "__Host-hima_studio=" + INVITE.sign(self.session) +
+                                 "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=86400")
+        else:
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            self.send_header("Set-Cookie", "hima_session=" + self.session +
+                             "; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400" + secure)
         self.end_headers()
         try:
             self.wfile.write(payload)
@@ -393,6 +405,15 @@ class Handler(BaseHTTPRequestHandler):
         static = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8")}
+        if INVITE:
+            if path == "/entry-qr.png":
+                return self.json(404, {"error": "私享内测不提供转发码"})
+            if not self.session:
+                static = {"/": ("invite.html", static["/"][1]),
+                          "/invite.js": ("invite.js", static["/app.js"][1]),
+                          "/style.css": static["/style.css"]}
+                if path not in static:
+                    return self.json(401, {"error": "请重新扫描邀请二维码"})
         if path in static:
             name, mime = static[path]
             return self.send(200, mime, (APP / name).read_bytes())
@@ -418,6 +439,14 @@ class Handler(BaseHTTPRequestHandler):
                 if TRIAL_STUDIO:
                     name += " · 人车互动"
                 label += f"（{name}，自拍裁切和去头服装图）"
+            if INVITE:
+                try:
+                    trial = INVITE.status()
+                except ValueError:
+                    return self.json(503, {"error": "试用额度暂不可用"})
+                return self.json(200, {"mode": label, "consent": consent_id(route), "trial": trial,
+                    "looks": {k: {"name": person.specs()["looks"][k]["name"]} for k in WEB_LOOKS.values()},
+                    "photo_minutes": 30, "result_hours": 24})
             return self.json(200, {"mode": label, "consent": consent_id(route),
                 "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
@@ -451,16 +480,29 @@ class Handler(BaseHTTPRequestHandler):
             origin = self.headers.get("Origin")
             if origin and urlsplit(origin).netloc != self.headers.get("Host"):
                 return self.json(403, {"error": "请从当前网页提交"})
+            path = urlsplit(self.path).path
+            if INVITE and not self.session and path != "/api/invite":
+                return self.json(401, {"error": "请重新扫描邀请二维码"})
             length = int(self.headers.get("Content-Length", "0"))
+            if INVITE and path == "/api/invite" and length > 256:
+                return self.json(413, {"error": "邀请格式有误"})
             if not 0 < length <= 5_000_000:
                 return self.json(413, {"error": "请选择较小的照片"})
             if "application/json" not in self.headers.get("Content-Type", ""):
                 return self.json(415, {"error": "提交格式不正确"})
             data = json.loads(self.rfile.read(length))
-            path = urlsplit(self.path).path
             if not isinstance(data, dict):
                 return self.json(422, {"error": "请求格式不正确"})
+            if INVITE and path == "/api/invite":
+                if not INVITE.accepts(data.get("ticket")):
+                    return self.json(403, {"error": "邀请无效或已过期"})
+                self.session = self.session or secrets.token_hex(32)
+                return self.json(200, {"ok": True})
             if path == "/api/photos":
+                if INVITE:
+                    if data.get("consent") != consent_id(active_route()):
+                        raise ValueError("请确认本轮照片使用说明和试用费用")
+                    INVITE.check_open()
                 image = data.get("image")
                 if not isinstance(image, str) or "," not in image:
                     return self.json(422, {"error": "请重新选择照片"})
@@ -492,6 +534,8 @@ class Handler(BaseHTTPRequestHandler):
                         if TRIAL_FIT and data.get("consent") != consent_id(active_route()):
                             raise ValueError("请刷新并确认当前绘图服务的照片使用说明")
                         return self.json(200, {"task_id": found["id"]})
+                    if INVITE:
+                        INVITE.check_open()
                     photo = db.execute("SELECT * FROM photos WHERE id=? AND owner=? AND created>?",
                         (data.get("photo_id"), self.session, time.time() - PHOTO_TTL)).fetchone()
                     if not photo:
@@ -530,7 +574,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global TRIAL_DETECTOR, TRIAL_RECIPE, TRIAL_FIT, TRIAL_STUDIO, ROOT, DB
+    global TRIAL_DETECTOR, TRIAL_RECIPE, TRIAL_FIT, TRIAL_STUDIO, ROOT, DB, INVITE
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
@@ -542,7 +586,11 @@ def main():
                         help="仅在本机 H4.7 薄涂原版试验中保存原图并进行本地颈肩校正")
     parser.add_argument("--h47-studio", action="store_true",
                         help="仅在 --h47-local 与 --h47-fit 同时开启时，为成片增加人车互动和题签")
+    parser.add_argument("--studio-invite", type=Path, metavar="PRIVATE_JSON",
+                        help="仅供已启用 HTTPS 转发的限额私享互动试用，服务仍绑定回环地址")
     args = parser.parse_args()
+    if args.studio_invite and not args.h47_studio:
+        parser.error("--studio-invite 需要 --h47-studio")
     if args.h47_studio and not args.h47_fit:
         parser.error("--h47-studio 需要同时开启 --h47-local 和 --h47-fit")
     if args.h47_fit and (not args.h47_local or args.h47_recipe not in (None, local_portrait.RECIPE)):
@@ -560,6 +608,10 @@ def main():
         TRIAL_STUDIO = args.h47_studio
         ROOT = REPO / "output" / "portrait_upload_trials" / name
         DB = ROOT / "jobs.sqlite3"
+        if args.studio_invite:
+            if not local_portrait.get_provider(route).available():
+                parser.error("请配置手机试用所需的服务端凭证")
+            INVITE = StudioInvite.load(args.studio_invite, ROOT, configured_budget(os.environ, route))
     if not configured_budget(os.environ, route) and route != "comfyui":
         print("警告：当前网页试用未配置独立的模型总费用上限。", file=sys.stderr)
     server = ThreadingHTTPServer((args.host, args.port), Handler)

@@ -21,6 +21,9 @@
       <div class="ticket">
         <h2>制作我的旅行合照</h2>
         <p class="subtitle">用一张自拍，随机遇见一款爱车和一处风景。</p>
+        <div id="trial" class="trial" hidden>
+          <strong>H4.7 薄涂 · V3 校正 · 人车互动</strong><span id="allowance"></span>
+        </div>
         <form id="form" novalidate>
           <label class="field-title" for="photo">上传自拍</label>
           <div class="drop">
@@ -32,8 +35,8 @@
             <label><input type="radio" name="gender" value="男"><span>男 · 街头棒球装<i></i></span></label>
             <label><input type="radio" name="gender" value="女"><span>女 · 通勤西装<i></i></span></label>
           </div></fieldset>
-          <label class="consent"><input type="checkbox" id="consent" disabled><span><span id="heicNotice" hidden>本机无法预览 HEIC。点击生成后，原图及附带信息将上传至本项目服务器，转码并去除元数据后只发送头部裁切给绘图服务。</span>我有权使用这张照片，同意由<strong id="service">绘图服务</strong>处理自拍并制作合照。</span></label>
-          <details><summary>照片使用与保留时间</summary><p>网页端照片保留 30 分钟，处理中的照片在任务结束后清理。成片可在当前浏览器内查看 24 小时。使用私有绘图机时，参考图会在绘图机上保留供调试。</p></details>
+          <label class="consent"><input type="checkbox" id="consent" disabled><span><span id="heicNotice" hidden>本机无法预览 HEIC。点击生成后，原图及附带信息将上传至本项目服务器，转码并去除元数据后只发送头部裁切给绘图服务。</span>我有权使用这张照片，同意<span id="via"></span>由<strong id="service">绘图服务</strong>处理自拍并制作合照。<span id="price"></span></span></label>
+          <details><summary>照片使用与保留时间</summary><p id="privacy">网页端照片保留 30 分钟，处理中的照片在任务结束后清理。成片可在当前浏览器内查看 24 小时。使用私有绘图机时，参考图会在绘图机上保留供调试。</p></details>
           <button class="primary" id="generate" type="submit"><span>生成我的合照</span><b aria-hidden="true">↗</b></button>
         </form>
         <aside class="scan" id="scan" hidden><img id="entryQr" width="76" height="76" alt="手机体验入口二维码"><div><strong>用手机拍，更方便</strong><p>扫码进入旅行照相馆</p></div></aside>

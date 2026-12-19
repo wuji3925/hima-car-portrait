@@ -85,3 +85,20 @@ HIMA_PERSON_PROVIDER=seedream55_person HIMA_PERSON_CHANNEL=web_trial \
 - 只在 V3 校正后的最终合成启用车门定位、接地影、女款视线微调与自适应题签。原始模型回图、校正图和校正前海报仍按上节保存。男款保留原视线。
 - 前端沿用现有接口，读取服务端同意版本并原样回传。服务端把 `studio-v1` 绑定到授权和任务，拒绝旧授权、跨版本恢复和仅供研究的车款。关闭 `--h47-studio` 可复现上一种网页流程。
 - `qa.json` 中查看 `combination.studio`、`door_contact` 与 `gaze`。眼部不确定时 `applied=false`，不触发模型重试。成片通过车辆检查后仍需人工看人物。网页车池未扩大。
+
+### 邀请制手机试用
+
+面向本轮指定的测试者。保留默认网页与 `--h47-local` 的回环边界。只有显式组合 `--h47-fit --h47-studio --studio-invite` 并使用独立 HTTPS 转发时才提供手机试用。原网页及裸露的本机实验入口均不参与转发。网页只向获邀会话提供照片上传、任务及作品。
+
+1. 在引擎目录使用本机试验的 Python 环境与 YuNet，检查中文字体、HEIC 支持、凭证可用性、当前单价与独立预算。按该轮授权设置 `HIMA_PERSON_PROVIDER=seedream55_person`、`HIMA_PERSON_CHANNEL=web_trial`、`HIMA_WEB_BUDGET_ID`、`HIMA_WEB_UNIT_FEN`、`HIMA_WEB_BUDGET_FEN`。费用单位为分，身份裁切加服装参考共两张输入，另有一张输出。给每次试用选择独立的回环端口。请勿将凭证、私人网址或二维码发到仓库。
+2. 用 `python -m generation.mobile_qr --create-hours "$TRIAL_HOURS"` 生成仅本人可读的配置。命令打印路径，将其记为 `INVITE_FILE`。下方命令在两个终端分别执行。Cloudflare 通道按前述手机试用文案传输。更换通道供应方时须更新告知和授权版本。
+
+```sh
+python app/server.py --host 127.0.0.1 --port "$PORT" --h47-local "$YUNET_ONNX" --h47-fit --h47-studio --studio-invite "$INVITE_FILE"
+cloudflared tunnel --url "http://127.0.0.1:$PORT" --protocol http2 --no-autoupdate
+```
+
+3. 检查独立公网根地址、证书和无邀请访问 `/api/config` 被拒，确认请求抵达本次实例。用同一额度环境运行 `python -m generation.mobile_qr --origin "$HTTPS_ORIGIN"`。工具离线生成并反解图片，新地址沿用已有邀请及账本，不能重置额度。不要经在线制码服务中转。临时网址仅在隧道在线期间有效，Mac 需保持联网、唤醒。结束试用前等待进行中的任务结束，关闭本次通道，保留应用的过期数据清理流程。
+4. 试用码有生成权限。入口用 URL 片段携带短期邀请码，脚本通过 `POST /api/invite` 兑换浏览器专属 Secure、HttpOnly Cookie 后清空片段。裸地址不授予权限，站内不再返回可转发的公开码。过期关闭新入站与新提交，已登录用户仍可查询未过期的本人成片。公网代理、终端和服务商仍需受信任。
+5. `/api/config` 在邀请模式返回试用剩余次数、上限、每次预占分额及截止时间。M3 和 F1 只公开造型名。两次 POST 均须带当前同意版本。换照片需要重新同意。相同提交编号可找回已入队任务。每会话每半小时最多 6 个新任务，实际提交另受全站累计限额控制。画面复核或中断不自动退还预占。遇到超时请先查原单。浏览器刷新只恢复原有进度。
+6. 复测用 `PYTHONPATH=tests python -m unittest test_studio_invite` 及根目录 `sh scripts/check.sh`。公网测试只用公开示例与禁用外连的替身服务。真实调用留给获准的测试者。不得把历史人像、试图或私有测试库作为公开演示数据。
