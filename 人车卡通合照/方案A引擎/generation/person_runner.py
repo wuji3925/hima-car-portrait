@@ -17,6 +17,21 @@ class UnconfirmedSubmission(RuntimeError):
     """可能已计费，缺少可查询编号。"""
 
 
+def read_call_state(path):
+    """只有尚未创建记录时允许新提交，损坏或不完整的记录一律待核对。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, RecursionError) as exc:
+        raise UnconfirmedSubmission("无法读取调用状态") from exc
+    if not isinstance(data, dict) or data.get("stage") not in ("submitting", "submitted", "ready"):
+        raise UnconfirmedSubmission("无法识别调用状态")
+    if data["stage"] == "submitted" and not data.get("remote_id"):
+        raise UnconfirmedSubmission("缺少远程任务编号")
+    return data
+
+
 def write_state(path, info):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
@@ -127,9 +142,14 @@ def run_person(req, route, folder, *, expected_model=None, before_submit=None):
         raise ValidationFailed("已选模型配置发生变化，请重新确认")
     provider.validate_output(req)
     key = request_key(req, route, model, provider)
-    info = dict(key)
-    if state.exists():
-        info = json.loads(state.read_text())
+    info = read_call_state(state)
+    if info is None:
+        if result.exists() and not raw_path.exists():
+            raise UnconfirmedSubmission("已有结果无法核对来源")
+        info = dict(key)
+    else:
+        if info["stage"] == "submitted" and not asynchronous:
+            raise UnconfirmedSubmission("同步服务无法按编号恢复")
         if any(info.get(k) != v for k, v in key.items()):
             raise ValidationFailed("任务输入或模型版本已变化，不能复用旧调用")
         if info["stage"] == "ready" and result.is_file():

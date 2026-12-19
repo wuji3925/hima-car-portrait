@@ -28,8 +28,8 @@ def main(argv=None):
                         help="已获授权用于该云服务的照片；建议使用已选脸裁切")
     parser.add_argument("--look", choices=list(person.specs()["looks"]), action="append")
     parser.add_argument("--repeat", type=int, default=1)
-    parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS), default="photo_only",
-                        help="默认仅传自拍。body_below_head 加领口以下身体图，headless/full 用于复现旧对照")
+    parser.add_argument("--reference-mode", choices=tuple(PROMPT_VERSIONS),
+                        help="无配方时默认仅传自拍。整人配方绑定 T03，不接受额外参考模式")
     parser.add_argument("--execute", action="store_true", help="实际上传照片并产生 API 费用")
     parser.add_argument("--recipe", choices=("h4-t03", "h4.1-portrait", "h4.2-portrait", *poster_prompts.RECIPES),
                         help="H4 可评审后续作 T03，H4.1 和 H4.2 仅限肖像，整人配方直接从自拍与 T03 画整人")
@@ -52,8 +52,11 @@ def main(argv=None):
             len(looks) != 1 or looks[0] not in ("M3", "F1")):
         parser.error("肖像实验每批只绑定一种造型 M3 或 F1")
     poster_trial = args.recipe in poster_prompts.RECIPES
+    if poster_trial and args.reference_mode is not None:
+        parser.error("整人配方固定上传自拍和 T03 两张图，不能同时指定 --reference-mode")
+    args.reference_mode = args.reference_mode or "photo_only"
     if poster_trial:
-        if (args.from_portrait or args.prompt_version is not None or args.reference_mode != "photo_only"
+        if (args.from_portrait or args.prompt_version is not None
                 or args.purpose != "full_person" or len(looks) != 1 or looks[0] not in poster_prompts.LOOKS):
             parser.error("整人配方只允许单款 M3 或 F1 整人实验，自动配对 T03，不可附加其他参考或续作")
     elif args.recipe:

@@ -105,6 +105,24 @@ class StorageCleanupTests(unittest.TestCase):
         self.assertFalse(source.exists())
         self.assertFalse(job.exists())
 
+    def test_corrupt_call_record_does_not_block_the_queue(self):
+        self.add_job("broken", "queued").joinpath("generation.json").write_text("{")
+        self.add_job("next", "queued")
+        with app.connection() as db:
+            db.execute("UPDATE jobs SET expires=?, created=(id='next')", (time.time() + 600,))
+        def finish(job):
+            app.read_call_state(self.root / job["id"] / "generation.json")
+            app.update(job["id"], "done")
+        with patch.object(app, "finish_job", side_effect=finish) as invoked:
+            self.assertTrue(app.process_next())
+            self.assertTrue(app.process_next())
+            self.assertEqual(invoked.call_count, 2)
+        with app.connection() as db:
+            broken = db.execute("SELECT stage, error FROM jobs WHERE id='broken'").fetchone()
+            self.assertEqual(broken["stage"], "failed")
+            self.assertIn("待核对", broken["error"])
+            self.assertEqual(db.execute("SELECT stage FROM jobs WHERE id='next'").fetchone()[0], "done")
+
     def test_cleanup_failure_keeps_index_without_replaying_expired_job(self):
         for stage in ("done", "failed", "queued"):
             self.add_job(stage, stage)

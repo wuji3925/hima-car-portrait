@@ -343,7 +343,7 @@ class RouteAExperiments(unittest.TestCase):
 
         flags = ("--recipe", "h43-source-v1", "--run-id", "blocked")
         for extras in (("--look", "F1"), ("--purpose", "identity_portrait"),
-                       ("--from-portrait", "other"), ("--reference-mode", "full"),
+                       ("--from-portrait", "other"), ("--reference-mode", "full"), ("--reference-mode", "photo_only"),
                        ("--prompt-version", "x"), ("--repeat", "2")):
             with self.assertRaises(SystemExit):
                 self.invoke(*flags, *extras)
@@ -592,6 +592,21 @@ class RouteAExperiments(unittest.TestCase):
             self.assertEqual(single.references, double.references[:1])
             self.assertEqual(double.references[1].role, "style_pose")
             self.assertEqual(single.prompt.split("\n\n")[1:], double.prompt.split("\n\n")[1:])
+        self.send.assert_not_called()
+
+    def test_damaged_or_orphaned_call_state_never_resubmits(self):
+        req = make_request(self.photo.read_bytes(), "M3", {}, cropped=True)
+        folder = self.root / "damaged"
+        folder.mkdir()
+        record = folder / "generation.json"
+        for text in ("{", "null", "{}", '{"stage":"unknown"}', '{"stage":"submitted"}'):
+            record.write_text(text)
+            with self.subTest(text=text), self.assertRaises(UnconfirmedSubmission):
+                run_person(req, "seedream55_person", folder)
+        record.unlink()
+        (folder / "person.png").touch()
+        with self.assertRaises(UnconfirmedSubmission):
+            run_person(req, "seedream55_person", folder)
         self.send.assert_not_called()
 
     def test_ambiguous_or_lost_result_never_causes_resubmission(self):

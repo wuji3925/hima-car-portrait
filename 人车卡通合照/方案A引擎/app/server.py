@@ -36,7 +36,7 @@ import qa
 from generation import person
 from generation.identity_person import identity_crop
 from generation.person_request import make_request, pending_review, provider_configs, PHOTO_PROMPT_VERSION
-from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission
+from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission, read_call_state
 from generation.contracts import TransportError
 from generation.web_budget import WebBudgetBlocked, configured_budget, reserve_submission
 
@@ -245,12 +245,15 @@ def process_next():
             finish_job(job)
         except (TimeoutError, OSError, TransportError):
             # 仅重取已知任务或重做本地合成。同步提交状态不明时不能再发。
-            if not state.exists() or json.loads(state.read_text())["stage"] not in ("submitted", "ready"):
+            if (read_call_state(state) or {}).get("stage") not in ("submitted", "ready"):
                 raise
             finish_job(job)
     except Exception as exc:
-        stage = json.loads(state.read_text())["stage"] if state.exists() else None
-        unknown = isinstance(exc, UnconfirmedSubmission) or stage == "submitting"
+        try:
+            stage = (read_call_state(state) or {}).get("stage")
+        except UnconfirmedSubmission:
+            stage = "unreadable"
+        unknown = isinstance(exc, UnconfirmedSubmission) or stage in ("submitting", "unreadable")
         message = ("绘图服务接单状态待核对，已停止重复提交。"
                    if unknown else "这次创作中断，请重新试一次")
         if isinstance(exc, WebBudgetBlocked):
