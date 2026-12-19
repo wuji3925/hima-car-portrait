@@ -20,7 +20,7 @@ from . import local_portrait, neck_fit
 from .person_request import pending_review
 
 
-def export_job(job: Path, output: Path, detector: Path):
+def export_job(job: Path, output: Path, detector: Path, *, studio=False):
     info = json.loads((job / "generation.json").read_text(encoding="utf-8"))
     source, adjusted = job / "person.png", job / "adjusted.png"
     look = info["look"]
@@ -65,7 +65,8 @@ def export_job(job: Path, output: Path, detector: Path):
             or qa.verify(before, manifest["rules"])["verdict"] != "PASS"
         ):
             raise ValueError("校正前基线无法按原车景复现")
-    result = compose.compose(manifest, **opts, door_contact=True)
+    result = compose.compose(manifest, **opts, door_contact=True,
+                             studio_detector=detector if studio else None)
     result.combo["local_proportions"] = neck_fit.VERSION
     report = qa.verify(result, manifest["rules"])
     if report["verdict"] != "PASS":
@@ -91,6 +92,7 @@ if __name__ == "__main__":
     parser.add_argument("--job", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--detector", required=True, type=Path)
+    parser.add_argument("--studio", action="store_true", help="导出含视线和自适应题签的互动成片")
     args = parser.parse_args()
-    checks = export_job(args.job, args.output, args.detector)
+    checks = export_job(args.job, args.output, args.detector, studio=args.studio)
     print(json.dumps(checks["combination"]["door_contact"], ensure_ascii=False))

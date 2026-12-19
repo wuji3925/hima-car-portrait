@@ -3,12 +3,14 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 import build_manifest
 import compose
+import labeling
 import qa
 from generation import door_contact as contact
 from generation import person
@@ -106,3 +108,27 @@ class DoorTests(unittest.TestCase):
         self.assertEqual(qa.verify(result, self.m["rules"])["verdict"], "PASS")
         corrupt = compose.compose(self.m, **args, door_contact=True, inject_fault=True)
         self.assertEqual(qa.verify(corrupt, self.m["rules"])["verdict"], "REJECT")
+
+    @unittest.skipUnless(labeling._font(22)[1], "交付版需要中文字体")
+    def test_studio_preserves_contact_and_skips_uncertain_gaze(self):
+        mid = "stelato-g9"
+        colors = self.m["vehicles"][mid]["variants"]
+        args = {
+            "model_id": mid,
+            "color": next(c for c, v in colors.items() if v["accepted"]),
+            "background": next(iter(self.m["backgrounds"])),
+        }
+        for look, layer in self.files.items():
+            args.update(look_id=look, person_override=layer)
+            with self.assertRaisesRegex(ValueError, "车门交互"):
+                compose.compose(self.m, **args, studio_detector=Path("unused"))
+            base = compose.compose(self.m, **args, door_contact=True)
+            with patch("generation.gaze._landmarks", return_value=None) as detect:
+                result = compose.compose(self.m, **args, door_contact=True, studio_detector=Path("unused"))
+            self.assertEqual(detect.call_count, int(look == "F1"))
+            self.assertFalse(result.combo["gaze"]["applied"])
+            self.assertEqual(result.combo["studio"], compose.STUDIO_VERSION)
+            self.assertEqual(result.combo["door_contact"], base.combo["door_contact"])
+            self.assertNotIn("studio", base.combo)
+            np.testing.assert_array_equal(np.asarray(base.image)[146:], np.asarray(result.image)[146:])
+            self.assertEqual(qa.verify(result, self.m["rules"])["verdict"], "PASS")

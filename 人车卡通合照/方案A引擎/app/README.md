@@ -77,3 +77,11 @@ HIMA_PERSON_PROVIDER=seedream55_person HIMA_PERSON_CHANNEL=web_trial \
 - 同一次模型回图保留原始 `person.png`。先按抽定车景合成 `before.png` 并保存 `before-qa.json`，再用本地处理的 `adjusted.png` 在同车景生成 `poster.png`。网页只交付后者，前图和图层留在私有任务目录。
 - 复核 `qa.json` 的 `proportions`，包括校正版本、是否改动、640 与 960 两档的前后估计。检测不可靠、拼接或车身校验失败时，停止出图并核对已留存文件。不要为了本地错误重复提交模型。
 - [实验口径与旧版离线流程](../../../Route-A-Lab/README.md)分开维护。双档达标后仍要看原尺寸下颌、颈宽、肩线和成片构图。
+
+### 本机互动成片
+
+在同一条本机试验命令中使用 `--h47-local "$YUNET_ONNX" --h47-fit --h47-studio`。试验前检查中文字体（见 labeling.FONT_CANDIDATES）、原版配方、独立预算和空队列。服务名应含「H4.7 · 颈肩校正 · 人车互动」。新提交仍会调用供应商。仅查看以往回图请用[本地配对工具](../../../Route-A-Lab/README.md#2026-12-20--本地车门交互试验)。
+
+- 只在 V3 校正后的最终合成启用车门定位、接地影、女款视线微调与自适应题签。原始模型回图、校正图和校正前海报仍按上节保存。男款保留原视线。
+- 前端沿用现有接口，读取服务端同意版本并原样回传。服务端把 `studio-v1` 绑定到授权和任务，拒绝旧授权、跨版本恢复和仅供研究的车款。关闭 `--h47-studio` 可复现上一种网页流程。
+- `qa.json` 中查看 `combination.studio`、`door_contact` 与 `gaze`。眼部不确定时 `applied=false`，不触发模型重试。成片通过车辆检查后仍需人工看人物。网页车池未扩大。

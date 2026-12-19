@@ -190,7 +190,31 @@ class RandomAppTests(unittest.TestCase):
     def test_fit_qa_rejection_does_not_repeat_generation(self):
         self._check_fit(failure="qa")
 
-    def _check_fit(self, failure=None):
+    def test_studio_requires_fit_and_original_local_trial(self):
+        self.assertFalse(app.TRIAL_STUDIO)
+        local = ["--h47-local", "fixture"]
+        for extra in ([], local, ["--h47-fit"], [*local, "--h47-fit", "--h47-recipe", "h47-paint-32-v1"]):
+            with self.subTest(args=extra), patch.object(sys, "argv", ["server.py", "--h47-studio", *extra]), \
+                    redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+                app.main()
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_studio_only_changes_final_f1_poster(self):
+        self._check_fit(studio=True)
+
+    def test_studio_only_changes_final_m3_poster(self):
+        self._check_fit(studio=True, gender="男")
+
+    def test_studio_rejects_unverified_output_without_resubmission(self):
+        self._check_fit(studio=True, failure="studio-version")
+
+    def test_studio_rejects_preview_only_output(self):
+        self._check_fit(studio=True, failure="studio-preview")
+
+    def test_studio_failure_does_not_repeat_generation(self):
+        self._check_fit(studio=True, failure="studio-io")
+
+    def _check_fit(self, failure=None, *, studio=False, gender="女"):
         route = "seedream55_person"
         env = dict(HIMA_PERSON_PROVIDER=route, HIMA_WEB_BUDGET_ID="test-fit",
                    HIMA_WEB_BUDGET_FEN="23", HIMA_WEB_UNIT_FEN="23")
@@ -198,9 +222,27 @@ class RandomAppTests(unittest.TestCase):
         figure = Image.new("RGBA", (480, 1280))
         ImageDraw.Draw(figure).ellipse((0, 0, 479, 1279), fill="teal")
         fit = Mock()
+        compose_base = app.compose.compose
+
+        def compose_trial(manifest, **kwargs):
+            final = studio and kwargs["person_override"].name == "adjusted.png"
+            if final:
+                self.assertIs(kwargs.pop("door_contact"), True)
+                self.assertEqual(kwargs.pop("studio_detector"), detector)
+                if failure == "studio-io":
+                    raise OSError("private detail")
+            else:
+                self.assertNotIn("studio_detector", kwargs)
+                self.assertNotIn("door_contact", kwargs)
+            result = compose_base(manifest, **kwargs)
+            if final:
+                result.combo.update(studio="stale" if failure == "studio-version" else "studio-v1",
+                                    gaze={"applied": False}, door_contact={"preview_only": failure == "studio-preview"})
+            return result
 
         def generate(req, provider, folder, *, expected_model, before_submit):
             self.assertEqual(req.metadata["prompt_version"], "h47-paint-v1")
+            self.assertEqual(req.look_id, {"女": "F1", "男": "M3"}[gender])
             before_submit()
             figure.save(folder / "person.png")
             (folder / "generation.json").write_text('{"stage":"ready"}')
@@ -217,16 +259,21 @@ class RandomAppTests(unittest.TestCase):
 
         fit.fit_person.side_effect = adjust
         with patch.dict(os.environ, env), patch.object(app, "TRIAL_DETECTOR", detector), \
+                patch.object(app.compose, "compose", side_effect=compose_trial), \
                 patch.object(app, "neck_fit", fit), \
                 patch.object(app, "run_person", side_effect=generate) as run:
-            old_consent = app.consent_id(route)
+            # 互动版应拒绝仅授权 V3 的任务。普通 V3 应拒绝未带校正版本的任务。
+            with patch.object(app, "TRIAL_FIT", studio):
+                old_consent = app.consent_id(route)
             pid = app.store_photo(Image.new("RGB", (64, 64)), next(iter(self.jar)).value)
-            data = dict(photo_id=pid, gender="女", request_id="a"*32, consent=old_consent,
-                        local_proportions="client", prompt_version="h47-paint-32-v1")
-            with patch.object(app, "TRIAL_FIT", True):
+            data = {"photo_id": pid, "gender": gender, "request_id": "a"*32, "consent": old_consent,
+                    "local_proportions": "client", "studio": "client", "prompt_version": "h47-paint-32-v1"}
+            with patch.object(app, "TRIAL_FIT", True), patch.object(app, "TRIAL_STUDIO", studio):
                 with self.http.open(self.base + "/api/config") as response:
                     config = json.load(response)
                 self.assertIn("H4.7 · 颈肩校正", config["mode"])
+                self.assertEqual("人车互动" in config["mode"], studio)
+                self.assertEqual(config["consent"].endswith("/studio-v1"), studio)
                 self.assertNotEqual(config["consent"], old_consent)
                 with self.assertRaises(urllib.error.HTTPError) as caught:
                     self.post("/api/tasks", data)
@@ -242,6 +289,15 @@ class RandomAppTests(unittest.TestCase):
                     job = dict(db.execute("SELECT * FROM jobs WHERE id=?", (tid,)).fetchone())
                 choice = json.loads(job["choice"])
                 self.assertEqual(choice["local_proportions"], "neck-fit-v3")
+                self.assertEqual(choice.get("studio"), "studio-v1" if studio else None)
+                with patch.object(app, "TRIAL_STUDIO", not studio):
+                    with self.assertRaises(app.TrialFitError):
+                        app.finish_job(job)
+                    with self.assertRaises(urllib.error.HTTPError) as caught:
+                        self.post("/api/tasks", dict(data, consent=app.consent_id(route)))
+                    self.assertEqual(caught.exception.code, 422)
+                with self.assertRaises(app.TrialFitError):
+                    app.finish_job(dict(job, choice=json.dumps(dict(choice, studio="stale"))))
                 with patch.object(app, "TRIAL_FIT", False), self.assertRaises(app.TrialFitError):
                     app.finish_job(job)
                 with self.assertRaises(app.TrialFitError):
@@ -264,14 +320,22 @@ class RandomAppTests(unittest.TestCase):
                     self.assertIn("已停止，请核对本地结果", state["error"])
                     self.assertNotIn("private detail", state["error"])
                     self.assertFalse((folder / "poster.png").exists())
+                    self.assertFalse(app.process_next())
+                    run.assert_called_once()
                     return
                 self.assertEqual(state["stage"], "done")
-                self.assertTrue((folder / "adjusted.png").exists())
+                with Image.open(folder / "adjusted.png") as adjusted:
+                    self.assertEqual(adjusted.tobytes(), figure.resize((500, 1280)).tobytes())
                 qa_report = json.loads((folder / "qa.json").read_text())
                 self.assertEqual(qa_report["proportions"], {"version": app.FIT_VERSION})
                 with Image.open(folder / "before.png") as before, Image.open(folder / "poster.png") as after:
                     original = json.loads(before.info["AIGC_Combination"])
                     adjusted = json.loads(after.info["AIGC_Combination"])
+                    self.assertEqual(qa_report["combination"], adjusted)
+                    if studio:
+                        self.assertEqual(adjusted.pop("studio"), "studio-v1")
+                        self.assertEqual(adjusted.pop("gaze"), {"applied": False})
+                        self.assertEqual(adjusted.pop("door_contact"), {"preview_only": False})
                     self.assertEqual(adjusted.pop("local_proportions"), "neck-fit-v3")
                     self.assertEqual(original, adjusted)
                     self.assertEqual(before.info["AIGC_PromptHash"], after.info["AIGC_PromptHash"])

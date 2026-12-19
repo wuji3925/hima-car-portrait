@@ -17,6 +17,8 @@ from PIL import Image, ImageDraw, ImageEnhance
 import build_manifest as mf
 from labeling import _font, draw_badge
 
+STUDIO_VERSION = "studio-v1"
+
 
 class MissingFitError(ValueError):
     """V4 站位索引尚未为该车型提供人物/车辆矩形。"""
@@ -180,6 +182,7 @@ def compose(
     allow_unreviewed: bool = False,
     inject_fault: bool = False,
     door_contact: bool = False,
+    studio_detector: Path | None = None,
 ) -> ComposeResult:
     vehicle = manifest["vehicles"].get(model_id)
     if not vehicle:
@@ -199,6 +202,8 @@ def compose(
     if not scene:
         raise KeyError(f"真值包中没有背景 {background}")
     fit = look["适配"].get(model_id)
+    if studio_detector is not None and not door_contact:
+        raise ValueError("交付模式需要启用车门交互")
     if door_contact and (not person_override or head_override or look_id not in ("M3", "F1")):
         raise ValueError("车门交互仅支持 F1 或 M3 的整人图层")
     if not fit and not (door_contact and allow_unreviewed):
@@ -263,6 +268,12 @@ def compose(
     if door_contact:
         from generation.door_contact import draw_ground, place
         person, position, contact = place(person_override, manifest, look_id, model_id, variant)
+        if studio_detector is not None:
+            gaze = {"applied": False, "reason": "pose_preserved"}
+            if look_id == "F1":
+                from generation.gaze import toward_contact
+                finger = tuple(p - offset for p, offset in zip(contact["finger"], position))
+                person, gaze = toward_contact(person, finger, studio_detector)
         draw_ground(canvas, car, (cx, cy), person, position,
                     include_car=not (shadow_entry and shadow_entry["exists"]))
     car_alpha = _paste_alpha(canvas, car, (cx, cy))
@@ -287,8 +298,11 @@ def compose(
         person_alpha = _paste_alpha(canvas, person, (px, py))
 
     # ---- 版式层与 AI 显式标识：全部后期叠加 ----
-    canvas, title_mask, title_box = _draw_title(canvas, vehicle["model"], color)
-    canvas, badge_mask, badge_box = draw_badge(canvas)
+    draw_title = _draw_title
+    if studio_detector is not None:
+        from generation.poster_title import draw_title
+    canvas, title_mask, title_box = draw_title(canvas, vehicle["model"], color)
+    canvas, badge_mask, _ = draw_badge(canvas)
 
     overlay = np.maximum.reduce([person_alpha, title_mask, badge_mask])
 
@@ -327,6 +341,8 @@ def compose(
     }
     if contact:
         combo["door_contact"] = contact
+    if studio_detector is not None:
+        combo.update(studio=STUDIO_VERSION, gaze=gaze)
     return ComposeResult(
         image=canvas,
         ref_rgb=ref_rgb,

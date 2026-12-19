@@ -47,6 +47,8 @@ TRIAL_DETECTOR = None
 TRIAL_RECIPE = local_portrait.RECIPE
 TRIAL_FIT = False
 FIT_VERSION = neck_fit.VERSION
+TRIAL_STUDIO = False
+STUDIO_VERSION = compose.STUDIO_VERSION
 
 ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs("web_trial").items()}}
 
@@ -65,7 +67,9 @@ def active_route():
 
 def consent_id(route):
     if TRIAL_DETECTOR:
-        return "photo-use-v3/" + route + "/" + TRIAL_RECIPE + ("/" + FIT_VERSION if TRIAL_FIT else "")
+        return (f"photo-use-v3/{route}/{TRIAL_RECIPE}"
+                + ("/" + FIT_VERSION if TRIAL_FIT else "")
+                + ("/" + STUDIO_VERSION if TRIAL_STUDIO else ""))
     return "photo-use-v2/" + route
 
 
@@ -205,6 +209,8 @@ class TrialFitError(ValueError):
 
 def _check_fit_version(choice):
     if (choice.get("local_proportions") != (FIT_VERSION if TRIAL_FIT else None)
+            or choice.get("studio") != (STUDIO_VERSION if TRIAL_STUDIO else None)
+            or TRIAL_STUDIO and not TRIAL_FIT
             or TRIAL_FIT and (not TRIAL_DETECTOR or TRIAL_RECIPE != local_portrait.RECIPE
                               or choice.get("provider") != local_portrait.PROVIDER
                               or choice.get("prompt_version") != TRIAL_RECIPE
@@ -213,8 +219,18 @@ def _check_fit_version(choice):
 
 
 def _compose_layer(layer, choice, *, adjusted=False):
+    # 互动只在最终成片时应用。对照和 V3 人物层不带视线或站位调整。
+    studio = TRIAL_STUDIO and adjusted
+    options = {"door_contact": True, "studio_detector": TRIAL_DETECTOR} if studio else {}
     composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
-                               look_id=choice["look"], background=choice["background"], person_override=layer)
+                               look_id=choice["look"], background=choice["background"], person_override=layer,
+                               **options)
+    if studio:
+        contact = composed.combo.get("door_contact")
+        if (composed.combo.get("studio") != STUDIO_VERSION
+                or not isinstance(composed.combo.get("gaze"), dict)
+                or not isinstance(contact, dict) or contact.get("preview_only") is not False):
+            raise TrialFitError("互动合成版本或适配状态不符")
     if adjusted:
         composed.combo["local_proportions"] = FIT_VERSION
     report = qa.verify(composed, MANIFEST["rules"])
@@ -399,6 +415,8 @@ class Handler(BaseHTTPRequestHandler):
                 name = "H4.7" if TRIAL_RECIPE == local_portrait.RECIPE else "H4.7 · 32%"
                 if TRIAL_FIT:
                     name = "H4.7 · 颈肩校正"
+                if TRIAL_STUDIO:
+                    name += " · 人车互动"
                 label += f"（{name}，自拍裁切和去头服装图）"
             return self.json(200, {"mode": label, "consent": consent_id(route),
                 "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
@@ -493,6 +511,8 @@ class Handler(BaseHTTPRequestHandler):
                         choice.update(reference_mode="T03", prompt_version=TRIAL_RECIPE)
                         if TRIAL_FIT:
                             choice["local_proportions"] = FIT_VERSION
+                        if TRIAL_STUDIO:
+                            choice["studio"] = STUDIO_VERSION
                     budget = configured_budget(os.environ, route)
                     if budget:
                         choice["web_budget"] = budget
@@ -510,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global TRIAL_DETECTOR, TRIAL_RECIPE, TRIAL_FIT, ROOT, DB
+    global TRIAL_DETECTOR, TRIAL_RECIPE, TRIAL_FIT, TRIAL_STUDIO, ROOT, DB
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
@@ -520,9 +540,15 @@ def main():
                         help="选择已冻结的本机双图配方，默认保留 H4.7 薄涂原版")
     parser.add_argument("--h47-fit", action="store_true",
                         help="仅在本机 H4.7 薄涂原版试验中保存原图并进行本地颈肩校正")
+    parser.add_argument("--h47-studio", action="store_true",
+                        help="仅在 --h47-local 与 --h47-fit 同时开启时，为成片增加人车互动和题签")
     args = parser.parse_args()
+    if args.h47_studio and not args.h47_fit:
+        parser.error("--h47-studio 需要同时开启 --h47-local 和 --h47-fit")
     if args.h47_fit and (not args.h47_local or args.h47_recipe not in (None, local_portrait.RECIPE)):
         parser.error("--h47-fit 仅适用于 --h47-local 的 H4.7 薄涂原版")
+    if args.h47_studio and not labeling._font(22)[1]:
+        parser.error("--h47-studio 题签需要本机中文字体，请检查 labeling.FONT_CANDIDATES")
     if args.h47_recipe and not args.h47_local:
         parser.error("--h47-recipe 只能用于 --h47-local 试验")
     route = active_route()
@@ -531,6 +557,7 @@ def main():
         TRIAL_DETECTOR = args.h47_local.resolve()
         TRIAL_RECIPE = args.h47_recipe or local_portrait.RECIPE
         TRIAL_FIT = args.h47_fit
+        TRIAL_STUDIO = args.h47_studio
         ROOT = REPO / "output" / "portrait_upload_trials" / name
         DB = ROOT / "jobs.sqlite3"
     if not configured_budget(os.environ, route) and route != "comfyui":
