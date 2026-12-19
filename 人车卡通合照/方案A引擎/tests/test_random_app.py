@@ -142,6 +142,51 @@ class RandomAppTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 429)
             crop.assert_not_called()
 
+    def test_heic_requires_current_consent_before_decoding(self):
+        data = {"image": "data:image/heic;base64,AQ=="}
+        with patch.dict(os.environ, HIMA_PERSON_PROVIDER="seedream55_person"), \
+                patch.object(app, "decode_heic", return_value=b"cleaned") as decode, \
+                patch.object(app, "identity_crop", return_value=Image.new("RGB", (64, 64))) as crop:
+            for consent in (None, app.consent_id("comfyui")):
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.post("/api/photos", dict(data, consent=consent))
+                self.assertEqual(caught.exception.code, 422)
+            decode.assert_not_called()
+            self.post("/api/photos", dict(data, consent=app.consent_id("seedream55_person")))
+            decode.assert_called_once_with(b"\x01")
+            crop.assert_called_once_with(b"cleaned", require_single=True)
+
+    def test_h47_local_rejects_legacy_consent_and_freezes_both_looks(self):
+        route = "seedream55_person"
+        old_consent = app.consent_id(route)
+        env = dict(HIMA_PERSON_PROVIDER=route, HIMA_WEB_BUDGET_ID="test47",
+                   HIMA_WEB_BUDGET_FEN="46", HIMA_WEB_UNIT_FEN="23")
+        with patch.dict(os.environ, env), patch.object(app, "TRIAL_DETECTOR", Path("fixture")), \
+                patch.object(app.local_portrait, "crop", return_value=Image.new("RGB", (64, 64))), \
+                patch.object(app, "run_person", side_effect=ValueError("offline")) as run:
+            pid = self.post("/api/photos", {"image": "data:image/jpeg;base64,AQ=="})["photo_id"]
+            data = dict(photo_id=pid, gender="男", request_id="a"*32, consent=old_consent)
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post("/api/tasks", data)
+            self.assertEqual(caught.exception.code, 422)
+            with self.http.open(self.base + "/api/config") as r:
+                config = json.load(r)
+            self.assertIn("H4.7", config["mode"])
+            for key, gender, look in (("a", "男", "M3"), ("b", "女", "F1")):
+                task = self.post("/api/tasks", dict(data, gender=gender, request_id=key*32,
+                    consent=config["consent"], prompt_version="old", reference_mode="photo_only"))
+                with app.connection() as db:
+                    job = dict(db.execute("SELECT * FROM jobs WHERE id=?", (task["task_id"],)).fetchone())
+                with self.assertRaisesRegex(ValueError, "offline"):
+                    app.finish_job(job)
+                req = run.call_args.args[0]
+                self.assertEqual([r.role for r in req.references], ["identity", "style_pose"])
+                self.assertEqual(req.metadata["prompt_version"], "h47-paint-v1")
+                self.assertEqual(req.look_id, look)
+                run.call_args.kwargs["before_submit"]()
+                with self.assertRaises(app.WebBudgetBlocked):
+                    run.call_args.kwargs["before_submit"]()
+
     def test_web_provider_migration(self):
         source = Image.new("RGB", (250, 250), "gray")
         buf = io.BytesIO()

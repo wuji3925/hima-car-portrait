@@ -27,11 +27,18 @@ def reserve_submission(root, env, task_id, choice, req):
     current = configured_budget(env, route)
     if choice.get("web_budget") != current:
         raise WebBudgetBlocked("网页预算已变化，旧任务不得跨额度提交")
+    paired = choice.get("reference_mode") == "T03"
+    if paired and (not current or current["unit_fen"] < 23 or route != "seedream55_person"
+                   or choice.get("prompt_version") != "h47-paint-v1"
+                   or req.metadata["prompt_version"] != choice["prompt_version"]
+                   or req.metadata["reference_mode"] != "T03"):
+        raise WebBudgetBlocked("整人实验额度或版本不符")
     if not current:
         return
     unit = current["unit_fen"]
     limit = current["max_fen"]
-    if len(req.references) != 1 or req.output.get("size") != "1024x1536":
+    roles = ["identity", "style_pose"] if paired else ["identity"]
+    if [r.role for r in req.references] != roles or req.output.get("size") != "1024x1536":
         raise WebBudgetBlocked("网页计费条件已变化")
     try:
         ledger = TrialBudget(root / "budgets" / current["id"], max_fen=limit, max_calls=limit // unit)

@@ -5,6 +5,7 @@ let photoId = store.getItem("photoId");
 let taskId = store.getItem("taskId");
 let requestId = store.getItem("pendingRequest");
 let photoData = null;
+let heicFile = null;
 let route = null;
 let busy = false;
 let resultUrl;
@@ -16,6 +17,8 @@ function forgetRequest() {
 }
 function clearPhoto() {
   photoData = null;
+  heicFile = null;
+  $("heicNotice").hidden = true;
   photoId = null;
   store.removeItem("photoId");
   $("preview").hidden = true;
@@ -57,7 +60,7 @@ async function configure() {
   route = config;
   $("service").textContent = config.mode;
   $("consent").disabled = busy;
-  $("consent").checked = store.getItem("photoConsent") === (config.consent || config.mode);
+  $("consent").checked = !heicFile && store.getItem("photoConsent") === (config.consent || config.mode);
 }
 $("consent").addEventListener("change", () => {
   store.setItem("photoConsent", $("consent").checked ? route.consent || route.mode : "");
@@ -87,6 +90,14 @@ async function resize(file) {
     return canvas.toDataURL("image/jpeg", .9);
   } finally { URL.revokeObjectURL(url); }
 }
+function readHeic(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve("data:image/heic;base64," + reader.result.split(",")[1]);
+    reader.onerror = reader.onabort = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
 $("photo").addEventListener("change", async () => {
   const file = $("photo").files[0];
   if (!file || busy) return;
@@ -102,14 +113,25 @@ $("photo").addEventListener("change", async () => {
     $("uploadHint").textContent = "轻点可换一张";
   } catch {
     clearPhoto();
-    fail("照片读取失败，请重新选择 JPG、PNG 或 WebP 图片。");
+    if (!/^image\/hei[cf]$/i.test(file.type) && !/\.hei[cf]$/i.test(file.name)) {
+      return fail("照片读取失败，请重新选择 JPG、PNG 或 WebP 图片。");
+    }
+    if (!file.size || file.size > 3 * 1024 * 1024) {
+      return fail("本机无法预览，请选择 3 MB 以内的 HEIC 照片或改用 JPG。");
+    }
+    heicFile = file;
+    $("uploadText").textContent = "HEIC 自拍已选好";
+    $("uploadHint").textContent = "暂不支持预览，轻点可换一张";
+    $("heicNotice").hidden = false;
+    $("consent").checked = false;
+    store.removeItem("photoConsent");
   } finally { lock(false); }
 });
 async function submit(event) {
   event.preventDefault();
   if (busy) return;
   const gender = genders.find(input => input.checked)?.value;
-  if (!photoData && !photoId) return fail("请先选择一张清晰的单人自拍。");
+  if (!photoData && !heicFile && !photoId) return fail("请先选择一张清晰的单人自拍。");
   if (!gender) return fail("选择性别后就可以制作合照了。");
   if (!route || !$("consent").checked) {
     screen("create");
@@ -122,7 +144,19 @@ async function submit(event) {
   try {
     if (!photoId) {
       trigger.textContent = "正在上传自拍…";
-      const uploaded = await api("/api/photos", {image: photoData});
+      const payload = {image: photoData};
+      if (heicFile) {
+        try {
+          payload.image = await readHeic(heicFile);
+        } catch {
+          lock(false);
+          return fail("无法读取 HEIC，请改用 JPG。");
+        }
+        payload.consent = route.consent;
+      }
+      const uploaded = await api("/api/photos", payload);
+      heicFile = null;
+      $("heicNotice").hidden = true;
       photoId = uploaded.photo_id;
       store.setItem("photoId", photoId);
     }

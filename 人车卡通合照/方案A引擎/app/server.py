@@ -39,6 +39,11 @@ from generation.person_request import make_request, pending_review, provider_con
 from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission, read_call_state
 from generation.contracts import TransportError
 from generation.web_budget import WebBudgetBlocked, configured_budget, reserve_submission
+from generation import local_portrait
+from generation.heic_upload import decode_heic
+from generation.paths import REPO
+
+TRIAL_DETECTOR = None
 
 ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs("web_trial").items()}}
 
@@ -56,6 +61,8 @@ def active_route():
 
 
 def consent_id(route):
+    if TRIAL_DETECTOR:
+        return "photo-use-v3/" + route + "/" + local_portrait.RECIPE
     return "photo-use-v2/" + route
 
 
@@ -88,7 +95,7 @@ def connection():
 
 
 def initialize():
-    ROOT.mkdir(mode=0o700, exist_ok=True)
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     with connection() as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, owner TEXT, created REAL)")
@@ -213,8 +220,11 @@ def finish_job(job):
     else:
         cropped = ROOT / (job["photo"] + ".png")
         source = cropped if cropped.exists() else ROOT / (job["photo"] + ".jpg")
-        req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
-                           cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
+        if TRIAL_DETECTOR:
+            req = local_portrait.request(cropped.read_bytes(), choice)
+        else:
+            req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
+                               cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
         result, info = run_person(
             req, route, folder, expected_model=choice.get("person_model"),
             before_submit=lambda: reserve_submission(ROOT, os.environ, job["id"], choice, req),
@@ -338,7 +348,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "image/jpeg", (APP / "assets/cover.jpg").read_bytes())
         if path == "/api/config":
             route = active_route()
-            return self.json(200, {"mode": ROUTES[route], "consent": consent_id(route),
+            label = ROUTES[route] + ("（H4.7，自拍裁切和去头服装图）" if TRIAL_DETECTOR else "")
+            return self.json(200, {"mode": label, "consent": consent_id(route),
                 "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
             tid = path.rsplit("/", 1)[-1].removesuffix(".png")
@@ -388,7 +399,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(429, {"error": "照片处理中，请稍后再试"})
                 try:
                     raw = base64.b64decode(image.split(",", 1)[1], validate=True)
-                    photo = identity_crop(raw, require_single=True)
+                    if image.partition(",")[0] == "data:image/heic;base64":
+                        if data.get("consent") != consent_id(active_route()):
+                            raise ValueError("请确认 HEIC 原图的照片使用说明")
+                        raw = decode_heic(raw)
+                    photo = (local_portrait.crop(raw, TRIAL_DETECTOR) if TRIAL_DETECTOR
+                             else identity_crop(raw, require_single=True))
                     pid = store_photo(photo, self.session)
                 finally:
                     UPLOAD_SLOTS.release()
@@ -419,6 +435,8 @@ class Handler(BaseHTTPRequestHandler):
                     choice = choose(data.get("gender"))
                     choice.update(provider=route, person_model=route_model(route), consent=consent_id(route), reference_mode="photo_only",
                                   prompt_version=PHOTO_PROMPT_VERSION)
+                    if TRIAL_DETECTOR:
+                        choice.update(reference_mode="T03", prompt_version=local_portrait.RECIPE)
                     budget = configured_budget(os.environ, route)
                     if budget:
                         choice["web_budget"] = budget
@@ -436,11 +454,19 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global TRIAL_DETECTOR, ROOT, DB
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--h47-local", type=Path, metavar="YUNET_ONNX",
+                        help="仅在 127.0.0.1 开启 H4.7 双图试验，需独立预算与本机检测器")
     args = parser.parse_args()
     route = active_route()
+    if args.h47_local:
+        name = local_portrait.trial_id(args.host, route, os.environ, args.h47_local)
+        TRIAL_DETECTOR = args.h47_local.resolve()
+        ROOT = REPO / "output" / "portrait_upload_trials" / name
+        DB = ROOT / "jobs.sqlite3"
     if not configured_budget(os.environ, route) and route != "comfyui":
         print("警告：当前网页试用未配置独立的模型总费用上限。", file=sys.stderr)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
