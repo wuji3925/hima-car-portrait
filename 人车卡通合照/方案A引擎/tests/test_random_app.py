@@ -1,7 +1,9 @@
 """覆盖随机任务去重、私有结果隔离和照片清理的具体回归。"""
 import base64
+from contextlib import redirect_stderr
 import io
 import os
+import sys
 from unittest.mock import Mock, patch
 from PIL import Image, ImageDraw
 from generation.contracts import RawGeneration
@@ -166,6 +168,115 @@ class RandomAppTests(unittest.TestCase):
                 self.assertNotEqual(previous, app.consent_id("seedream55_person"))
         with patch.object(app, "TRIAL_RECIPE", "h47-paint-32-v1"):
             self._check_h47("h47-paint-32-v1")
+
+    def test_fit_requires_original_local_trial(self):
+        self.assertFalse(app.TRIAL_FIT)
+        for extra in ([], ["--h47-local", "fixture", "--h47-recipe", "h47-paint-32-v1"]):
+            with patch.object(sys, "argv", ["server.py", "--h47-fit", *extra]), \
+                    redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as caught:
+                app.main()
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn("--h47-fit 仅适用于", err.getvalue())
+
+    def test_fit_freezes_choice_and_keeps_original_private(self):
+        self._check_fit()
+
+    def test_fit_version_mismatch_stops_before_publication(self):
+        self._check_fit(failure="version")
+
+    def test_fit_failure_does_not_repeat_generation(self):
+        self._check_fit(failure="io")
+
+    def test_fit_qa_rejection_does_not_repeat_generation(self):
+        self._check_fit(failure="qa")
+
+    def _check_fit(self, failure=None):
+        route = "seedream55_person"
+        env = dict(HIMA_PERSON_PROVIDER=route, HIMA_WEB_BUDGET_ID="test-fit",
+                   HIMA_WEB_BUDGET_FEN="23", HIMA_WEB_UNIT_FEN="23")
+        detector = Path("fixture")
+        figure = Image.new("RGBA", (480, 1280))
+        ImageDraw.Draw(figure).ellipse((0, 0, 479, 1279), fill="teal")
+        fit = Mock()
+
+        def generate(req, provider, folder, *, expected_model, before_submit):
+            self.assertEqual(req.metadata["prompt_version"], "h47-paint-v1")
+            before_submit()
+            figure.save(folder / "person.png")
+            (folder / "generation.json").write_text('{"stage":"ready"}')
+            return folder / "person.png", dict(provider=provider, model=expected_model, prompt_hash=req.prompt_hash)
+
+        def adjust(layer, path):
+            self.assertEqual(path, detector)
+            self.assertTrue((folder / "before.png").is_file())
+            self.assertEqual(json.loads((folder / "before-qa.json").read_text())["verdict"], "PASS")
+            self.assertEqual(layer.tobytes(), figure.tobytes())
+            if failure == "io":
+                raise OSError("private detail")
+            return layer.resize((500, 1280)), {"version": "stale" if failure == "version" else app.FIT_VERSION}
+
+        fit.fit_person.side_effect = adjust
+        with patch.dict(os.environ, env), patch.object(app, "TRIAL_DETECTOR", detector), \
+                patch.object(app, "neck_fit", fit), \
+                patch.object(app, "run_person", side_effect=generate) as run:
+            old_consent = app.consent_id(route)
+            pid = app.store_photo(Image.new("RGB", (64, 64)), next(iter(self.jar)).value)
+            data = dict(photo_id=pid, gender="女", request_id="a"*32, consent=old_consent,
+                        local_proportions="client", prompt_version="h47-paint-32-v1")
+            with patch.object(app, "TRIAL_FIT", True):
+                with self.http.open(self.base + "/api/config") as response:
+                    config = json.load(response)
+                self.assertIn("H4.7 · 颈肩校正", config["mode"])
+                self.assertNotEqual(config["consent"], old_consent)
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.post("/api/tasks", data)
+                self.assertEqual(caught.exception.code, 422)
+                data["consent"] = config["consent"]
+                tid = self.post("/api/tasks", data)["task_id"]
+                self.assertEqual(self.post("/api/tasks", data)["task_id"], tid)
+                with patch.object(app, "TRIAL_FIT", False), self.assertRaises(urllib.error.HTTPError) as caught:
+                    self.post("/api/tasks", dict(data, consent=old_consent))
+                self.assertEqual(caught.exception.code, 422)
+                folder = app.ROOT / tid
+                with app.connection() as db:
+                    job = dict(db.execute("SELECT * FROM jobs WHERE id=?", (tid,)).fetchone())
+                choice = json.loads(job["choice"])
+                self.assertEqual(choice["local_proportions"], "neck-fit-v3")
+                with patch.object(app, "TRIAL_FIT", False), self.assertRaises(app.TrialFitError):
+                    app.finish_job(job)
+                with self.assertRaises(app.TrialFitError):
+                    app.finish_job(dict(job, choice=json.dumps(dict(choice, local_proportions="stale"))))
+                run.assert_not_called()
+                if failure == "qa":
+                    with patch.object(app.qa, "verify", side_effect=[{"verdict": "PASS"}, {"verdict": "REJECT"}]):
+                        self.assertTrue(app.process_next())
+                    self.assertTrue((folder / "adjusted.png").exists())
+                else:
+                    self.assertTrue(app.process_next())
+                run.assert_called_once()
+                fit.fit_person.assert_called_once()
+                with self.http.open(self.base + "/api/tasks/" + tid) as response:
+                    state = json.load(response)
+                with Image.open(folder / "person.png") as original:
+                    self.assertEqual(original.tobytes(), figure.tobytes())
+                if failure:
+                    self.assertEqual(state["stage"], "failed")
+                    self.assertIn("已停止，请核对本地结果", state["error"])
+                    self.assertNotIn("private detail", state["error"])
+                    self.assertFalse((folder / "poster.png").exists())
+                    return
+                self.assertEqual(state["stage"], "done")
+                self.assertTrue((folder / "adjusted.png").exists())
+                qa_report = json.loads((folder / "qa.json").read_text())
+                self.assertEqual(qa_report["proportions"], {"version": app.FIT_VERSION})
+                with Image.open(folder / "before.png") as before, Image.open(folder / "poster.png") as after:
+                    original = json.loads(before.info["AIGC_Combination"])
+                    adjusted = json.loads(after.info["AIGC_Combination"])
+                    self.assertEqual(adjusted.pop("local_proportions"), "neck-fit-v3")
+                    self.assertEqual(original, adjusted)
+                    self.assertEqual(before.info["AIGC_PromptHash"], after.info["AIGC_PromptHash"])
+                with self.http.open(self.base + "/api/result/" + tid + ".png") as response:
+                    self.assertEqual(response.read(), (folder / "poster.png").read_bytes())
 
     def _check_h47(self, recipe):
         route = "seedream55_person"
