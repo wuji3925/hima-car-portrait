@@ -67,3 +67,5 @@ HIMA_PERSON_PROVIDER=seedream55_person HIMA_PERSON_CHANNEL=web_trial \
 ```
 
 4. 浏览器访问本机端口。确认授权区标明 H4.7、自拍裁切和去头服装图。逐个选原文件、选择性别、勾选授权、生成和保存。再次测试需从原图重新选择，记录首次失败，不重发状态未知的请求。独立数据库及费用记录位于仓库下 `output/portrait_upload_trials/编号/`，无需复制任何默认网页数据。
+
+本机 H4.7 默认配方为 `h47-paint-v1`。另加 `--h47-recipe h47-paint-32-v1` 可复现只改头身比例的研究对照，需另行授权。两版独立绑定同意版本、任务与提示词摘要。旧版提示词继续作为基线。网页不执行[离线比例校正](../../../Route-A-Lab/README.md)。
