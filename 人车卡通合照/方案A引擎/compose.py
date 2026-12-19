@@ -17,6 +17,8 @@ from PIL import Image, ImageDraw, ImageEnhance
 import build_manifest as mf
 from labeling import _font, draw_badge
 
+STUDIO_VERSION = "studio-v1"
+
 
 class MissingFitError(ValueError):
     """V4 站位索引尚未为该车型提供人物/车辆矩形。"""
@@ -179,6 +181,8 @@ def compose(
     person_override: Path | None = None,
     allow_unreviewed: bool = False,
     inject_fault: bool = False,
+    door_contact: bool = False,
+    studio_detector: Path | None = None,
 ) -> ComposeResult:
     vehicle = manifest["vehicles"].get(model_id)
     if not vehicle:
@@ -198,7 +202,11 @@ def compose(
     if not scene:
         raise KeyError(f"真值包中没有背景 {background}")
     fit = look["适配"].get(model_id)
-    if not fit:
+    if studio_detector is not None and not door_contact:
+        raise ValueError("交付模式需要启用车门交互")
+    if door_contact and (not person_override or head_override or look_id not in ("M3", "F1")):
+        raise ValueError("车门交互仅支持 F1 或 M3 的整人图层")
+    if not fit and not (door_contact and allow_unreviewed):
         raise MissingFitError(
             f"「{look_id} {look['名称']}」尚未为 {model_id} 提供站位参数。"
             "V4 索引目前只覆盖 3 款代表车型，其余车型需补车辆矩形/人物矩形后才能出图。"
@@ -256,30 +264,26 @@ def compose(
     car = car.crop(tuple(variant["source_box"]))
     cx, cy, cw, ch = variant["draw_xywh"]
     car = car.resize((cw, ch), Image.Resampling.LANCZOS)
+    contact = None
+    if door_contact:
+        from generation.door_contact import draw_ground, place
+        person, position, contact = place(person_override, manifest, look_id, model_id, variant)
+        if studio_detector is not None:
+            gaze = {"applied": False, "reason": "pose_preserved"}
+            if look_id == "F1":
+                from generation.gaze import toward_contact
+                finger = tuple(p - offset for p, offset in zip(contact["finger"], position))
+                person, gaze = toward_contact(person, finger, studio_detector)
+        draw_ground(canvas, car, (cx, cy), person, position,
+                    include_car=not (shadow_entry and shadow_entry["exists"]))
     car_alpha = _paste_alpha(canvas, car, (cx, cy))
     ref_rgb = np.asarray(canvas.convert("RGB"), dtype=np.uint8).copy()
 
-    fault = None
-    if inject_fault:
-        yy, xx = np.where(car_alpha >= 200)
-        # 选车头一侧、远离人物与右下角标的像素，确保故障落在 QA 锁定区内。
-        left = xx < int(W * 0.48)
-        if left.any():
-            yy, xx = yy[left], xx[left]
-        idx = len(xx) // 2
-        px, py = int(xx[idx]), int(yy[idx])
-        arr = np.asarray(canvas.convert("RGB"), dtype=np.uint8).copy()
-        original = int(arr[py, px, 0])
-        arr[py, px, 0] = 255 if original < 218 else 0
-        canvas = Image.fromarray(arr, "RGB").convert("RGBA")
-        fault = {"injected": True, "pixel": [px, py], "before": original,
-                 "after": int(arr[py, px, 0]),
-                 "purpose": "验证 QA 闸门能拒收被改动过的车层"}
-
     # ---- 人物层：唯一允许 AIGC 的区域 ----
     if person_override:
-        from generation.person import place_person
-        person, position = place_person(person_override, manifest, look_id, model_id)
+        if not door_contact:
+            from generation.person import place_person
+            person, position = place_person(person_override, manifest, look_id, model_id)
         person_alpha = _paste_alpha(canvas, person, position)
         checks.append({"role": "generated_person", "path": str(person_override),
                        "actual": _sha256(person_override), "expected": None, "ok": True})
@@ -294,10 +298,32 @@ def compose(
         person_alpha = _paste_alpha(canvas, person, (px, py))
 
     # ---- 版式层与 AI 显式标识：全部后期叠加 ----
-    canvas, title_mask, title_box = _draw_title(canvas, vehicle["model"], color)
-    canvas, badge_mask, badge_box = draw_badge(canvas)
+    draw_title = _draw_title
+    if studio_detector is not None:
+        from generation.poster_title import draw_title
+    canvas, title_mask, title_box = draw_title(canvas, vehicle["model"], color)
+    canvas, badge_mask, _ = draw_badge(canvas)
 
     overlay = np.maximum.reduce([person_alpha, title_mask, badge_mask])
+
+    fault = None
+    if inject_fault:
+        # 人物站位可变，注入点必须确实位于未覆盖的车身上。
+        yy, xx = np.where((car_alpha >= manifest["rules"]["car_lock"]["alpha_threshold"]) & (overlay == 0))
+        if not len(xx):
+            raise ValueError("没有可供故障注入的车身保护区")
+        left = xx < int(W * 0.48)
+        if left.any():
+            yy, xx = yy[left], xx[left]
+        idx = len(xx) // 2
+        px, py = int(xx[idx]), int(yy[idx])
+        arr = np.asarray(canvas.convert("RGB"), dtype=np.uint8).copy()
+        original = int(arr[py, px, 0])
+        arr[py, px, 0] = 255 if original < 218 else 0
+        canvas = Image.fromarray(arr, "RGB").convert("RGBA")
+        fault = {"injected": True, "pixel": [px, py], "before": original,
+                 "after": int(arr[py, px, 0]),
+                 "purpose": "验证 QA 闸门能拒收被改动过的车层"}
 
     combo = {
         "model_id": model_id,
@@ -313,6 +339,10 @@ def compose(
         "template_version": "方案A引擎/1.0",
         "fault_injected": inject_fault,
     }
+    if contact:
+        combo["door_contact"] = contact
+    if studio_detector is not None:
+        combo.update(studio=STUDIO_VERSION, gaze=gaze)
     return ComposeResult(
         image=canvas,
         ref_rgb=ref_rgb,

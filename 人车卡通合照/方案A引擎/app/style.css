@@ -113,3 +113,20 @@ footer span { padding: 0 4px; }
   .primary:hover { background: #285547; }
   .drop:hover, .gender label:hover span { border-color: var(--ink); }
 }
+
+.trial { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 8px;
+  background:#edf2e6; border-radius:8px; padding:9px 11px; font-size:12px; margin:-6px 0 13px; }
+.trial span { font-variant-numeric:tabular-nums; }
+#price { color:var(--ink); }
+#joining { margin:12px 0; }
+@media(max-width:730px) {
+  body.invited .editorial .postcard { margin-block:12px 15px; }
+  body.invited .editorial img { aspect-ratio:2.8; }
+  body.invited .spread { margin-block:16px; }
+  body.invited .ticket { padding:16px; }
+  body.invited .subtitle { margin-block:5px 14px; }
+  body.invited .consent { font-size:13px; }
+  body.invited .gender span { padding-inline:9px; }
+  body.invited .drop { min-height:84px; }
+  body.invited details { margin-bottom:13px; }
+}

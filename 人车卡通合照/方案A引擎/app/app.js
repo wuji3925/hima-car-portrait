@@ -5,6 +5,7 @@ let photoId = store.getItem("photoId");
 let taskId = store.getItem("taskId");
 let requestId = store.getItem("pendingRequest");
 let photoData = null;
+let heicFile = null;
 let route = null;
 let busy = false;
 let resultUrl;
@@ -15,7 +16,17 @@ function forgetRequest() {
   store.removeItem("pendingRequest");
 }
 function clearPhoto() {
+  if (route?.trial) {
+    $("consent").checked = false;
+    store.removeItem("photoConsent");
+    if (photoId || photoData || heicFile) {
+      for (const input of genders) input.checked = false;
+      store.removeItem("gender");
+    }
+  }
   photoData = null;
+  heicFile = null;
+  $("heicNotice").hidden = true;
   photoId = null;
   store.removeItem("photoId");
   $("preview").hidden = true;
@@ -39,6 +50,7 @@ function lock(value) {
   busy = value;
   for (const input of [$("generate"), $("again"), $("restart"), $("photo"), ...genders]) input.disabled = value;
   $("consent").disabled = value || !route;
+  if (!value && route?.trial) renderAllowance(route.trial);
 }
 async function api(path, data) {
   const options = data ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)} : {};
@@ -51,13 +63,43 @@ async function api(path, data) {
   }
   return payload;
 }
+function renderAllowance(trial) {
+  const closed = trial.expires * 1000 <= Date.now();
+  $("allowance").textContent = closed ? "本轮已结束" : "剩余 " + trial.remaining + " / " + trial.limit + " 次";
+  $("generate").disabled = $("again").disabled = busy || closed || !trial.remaining;
+}
+async function refreshAllowance() {
+  if (!route?.trial) return;
+  try {
+    const {trial} = await api("/api/config");
+    if (trial) {
+      route.trial = trial;
+      renderAllowance(trial);
+    }
+  } catch { /* 服务端在接收照片、创建任务与付费前分别校验。 */ }
+}
 async function configure() {
   const config = await api("/api/config");
   if (!config.mode) throw new Error("未能读取绘图服务，请刷新重试");
   route = config;
-  $("service").textContent = config.mode;
+  if (config.trial) {
+    if (location.hash) history.replaceState(null, "", "/");
+    document.body.classList.add("invited");
+    $("trial").hidden = false;
+    $("via").textContent = "经 Cloudflare 临时通道上传，";
+    const price = (config.trial.unit_fen / 100).toFixed(2);
+    $("price").textContent = "发送头部裁切和去头服装图，每次预占项目额度 " + price + " 元。";
+    $("again").textContent = "再生成一张（计 1 次）";
+    $("privacy").textContent = "仅在点击生成后上传。照片经 Cloudflare 临时通道传到项目 Mac，单人头部裁切保留约 30 分钟，处理中的照片完成后清理。火山方舟接收头部裁切和去头服装参考，服务商留存按其规则执行。项目成片和过程图保留约 24 小时，停机可能延后清理。请勿转发试用码。";
+    renderAllowance(config.trial);
+  } else if (["http:", "https:"].includes(location.protocol) &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    $("entryQr").addEventListener("load", () => { $("scan").hidden = false; });
+    $("entryQr").src = "/entry-qr.png?scheme=" + location.protocol.slice(0, -1);
+  }
+  $("service").textContent = config.trial ? "火山方舟 Seedream 5.5" : config.mode;
   $("consent").disabled = busy;
-  $("consent").checked = store.getItem("photoConsent") === (config.consent || config.mode);
+  $("consent").checked = (!config.trial || !!photoId) && !heicFile && store.getItem("photoConsent") === (config.consent || config.mode);
 }
 $("consent").addEventListener("change", () => {
   store.setItem("photoConsent", $("consent").checked ? route.consent || route.mode : "");
@@ -87,6 +129,14 @@ async function resize(file) {
     return canvas.toDataURL("image/jpeg", .9);
   } finally { URL.revokeObjectURL(url); }
 }
+function readHeic(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve("data:image/heic;base64," + reader.result.split(",")[1]);
+    reader.onerror = reader.onabort = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
 $("photo").addEventListener("change", async () => {
   const file = $("photo").files[0];
   if (!file || busy) return;
@@ -102,14 +152,25 @@ $("photo").addEventListener("change", async () => {
     $("uploadHint").textContent = "轻点可换一张";
   } catch {
     clearPhoto();
-    fail("照片读取失败，请重新选择 JPG、PNG 或 WebP 图片。");
+    if (!/^image\/hei[cf]$/i.test(file.type) && !/\.hei[cf]$/i.test(file.name)) {
+      return fail("照片读取失败，请重新选择 JPG、PNG 或 WebP 图片。");
+    }
+    if (!file.size || file.size > 3 * 1024 * 1024) {
+      return fail("本机无法预览，请选择 3 MB 以内的 HEIC 照片或改用 JPG。");
+    }
+    heicFile = file;
+    $("uploadText").textContent = "HEIC 自拍已选好";
+    $("uploadHint").textContent = "暂不支持预览，轻点可换一张";
+    $("heicNotice").hidden = false;
+    $("consent").checked = false;
+    store.removeItem("photoConsent");
   } finally { lock(false); }
 });
 async function submit(event) {
   event.preventDefault();
   if (busy) return;
   const gender = genders.find(input => input.checked)?.value;
-  if (!photoData && !photoId) return fail("请先选择一张清晰的单人自拍。");
+  if (!photoData && !heicFile && !photoId) return fail("请先选择一张清晰的单人自拍。");
   if (!gender) return fail("选择性别后就可以制作合照了。");
   if (!route || !$("consent").checked) {
     screen("create");
@@ -122,7 +183,20 @@ async function submit(event) {
   try {
     if (!photoId) {
       trigger.textContent = "正在上传自拍…";
-      const uploaded = await api("/api/photos", {image: photoData});
+      const payload = {image: photoData};
+      if (route.trial) payload.consent = route.consent;
+      if (heicFile) {
+        try {
+          payload.image = await readHeic(heicFile);
+        } catch {
+          lock(false);
+          return fail("无法读取 HEIC，请改用 JPG。");
+        }
+        payload.consent = route.consent;
+      }
+      const uploaded = await api("/api/photos", payload);
+      heicFile = null;
+      $("heicNotice").hidden = true;
       photoId = uploaded.photo_id;
       store.setItem("photoId", photoId);
     }
@@ -141,6 +215,7 @@ async function submit(event) {
       screen("create");
     }
     lock(false);
+    refreshAllowance();
     fail(error.status ? error.message : "连接中断，请再次提交以继续。");
   } finally { trigger.textContent = label; }
 }
@@ -159,6 +234,7 @@ function finishError(message) {
   store.removeItem("taskId");
   lock(false);
   screen("create");
+  refreshAllowance();
   fail(message || "这次没能完成，请再试一次。");
 }
 async function poll() {
@@ -174,6 +250,7 @@ async function poll() {
       $("combo").textContent = [task.choice.color, task.choice.look].filter(Boolean).join(" · ");
       lock(false);
       screen("result");
+      refreshAllowance();
       return;
     }
     $("stage").textContent = task.message;
@@ -191,7 +268,7 @@ async function poll() {
       else step.removeAttribute("aria-current");
     });
   } catch (error) {
-    if (error.status === 404) return finishError(error.message);
+    if ([401, 403, 404].includes(error.status)) return finishError(error.message);
     $("detail").textContent = "连接暂时中断，正在重新查询同一份合照…";
   }
   pollTimer = setTimeout(poll, 3000);
@@ -203,6 +280,9 @@ $("restart").addEventListener("click", () => {
   store.removeItem("taskId");
   taskId = null;
   screen("create");
+  refreshAllowance();
+  $("poster").removeAttribute("src");
+  resultUrl = null;
   $("photo").focus();
 });
 $("save").addEventListener("click", async () => {
@@ -232,12 +312,4 @@ configure().catch(() => fail("未能读取绘图服务，请刷新页面重试�
 if (taskId) {
   lock(true);
   showProgress();
-}
-
-
-// Use the address the desktop opened so each deployment gets its own mobile entry.
-if (["http:", "https:"].includes(location.protocol) &&
-    !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
-  $("entryQr").addEventListener("load", () => { $("scan").hidden = false; });
-  $("entryQr").src = "/entry-qr.png?scheme=" + location.protocol.slice(0, -1);
 }

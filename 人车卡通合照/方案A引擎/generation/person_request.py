@@ -105,7 +105,9 @@ def resolve_version(purpose, reference_mode, look_id, prompt_version=None):
 
     if purpose not in ("full_person", "identity_portrait", *BUST_PROMPTS):
         raise ValueError("未知人物用途")
-    if (purpose == "identity_portrait" or prompt_version == HEADLESS_V9) and look_id not in ("M3", "F1"):
+    if purpose == "identity_portrait" and look_id not in ("M3", "F1", "F2"):
+        raise ValueError("肖像对照仅支持 M3、F1 和 F2")
+    if prompt_version == HEADLESS_V9 and look_id not in ("M3", "F1"):
         raise ValueError("新对照仅支持已核对的 M3 与 F1")
     if purpose != "full_person" and reference_mode != "photo_only":
         raise ValueError("肖像对照只接受自拍")
@@ -132,16 +134,37 @@ def render_full_person(identity, look):
     ))
 
 
+def identity_reference(photo_bytes, *, cropped):
+    """Normalize the actual identity image once for all portrait and full-body recipes."""
+    from .identity_person import identity_crop
+
+    photo = hp.decode_photo(photo_bytes) if cropped else identity_crop(photo_bytes, require_single=True)
+    photo.thumbnail((1536, 1536))
+    return image_ref(photo, "identity")
+
+
+def person_envelope(photo_bytes, look_id, spec_version, references, prompt, *,
+                    purpose, version, reference_mode):
+    """Common wire contract independent of how the text and references were authored."""
+    return GenerationRequest(
+        prompt=prompt, prompt_hash=digest(prompt.encode()),
+        references=references,
+        photo_bytes=photo_bytes, look_id=look_id,
+        spec_version=spec_version,
+        output={"size": "1024x1536", "transparent": True, "format": "png"},
+        parameters={}, metadata={"purpose": purpose, "prompt_version": version,
+                                  "reference_mode": reference_mode,
+                                  "photo_sha256": digest(photo_bytes)},
+    )
+
+
 def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *, cropped=False, purpose="full_person", prompt_version=None):
-    from .identity_person import body_reference, identity_crop
+    from .identity_person import body_reference
 
     specs = person.specs()
     instruction = specs["looks"][look_id]["instruction"]
     version = resolve_version(purpose, reference_mode, look_id, prompt_version)
-    photo = (hp.decode_photo(photo_bytes) if cropped or reference_mode == "full"
-             else identity_crop(photo_bytes, require_single=True))
-    photo.thumbnail((1536, 1536))
-    references = [image_ref(photo, "identity")]
+    references = [identity_reference(photo_bytes, cropped=cropped or reference_mode == "full")]
     if reference_mode != "photo_only":
         if reference_mode == "body_below_head":
             style = body_below_head_reference(manifest, look_id)
@@ -204,16 +227,8 @@ def make_request(photo_bytes, look_id, manifest, reference_mode="photo_only", *,
             + instruction
             + "透明底竖幅单人全身，发顶至鞋底留边，无车辆、道具或投影。"
         )
-    return GenerationRequest(
-        prompt=prompt, prompt_hash=digest(prompt.encode()),
-        references=references,
-        photo_bytes=photo_bytes, look_id=look_id,
-        spec_version=specs["version"],
-        output={"size": "1024x1536", "transparent": True, "format": "png"},
-        parameters={}, metadata={"purpose": purpose, "prompt_version": version,
-                                  "reference_mode": reference_mode,
-                                  "photo_sha256": digest(photo_bytes)},
-    )
+    return person_envelope(photo_bytes, look_id, specs["version"], references, prompt,
+                           purpose=purpose, version=version, reference_mode=reference_mode)
 
 
 def from_portrait_request(portrait, look_id, source):
