@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import sys
 import threading
@@ -35,8 +36,17 @@ import qa
 from generation import person
 from generation.identity_person import identity_crop
 from generation.person_request import make_request, pending_review, provider_configs, PHOTO_PROMPT_VERSION
-from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission
+from generation.person_runner import run_person, route_model, ComfyPerson, UnconfirmedSubmission, read_call_state
 from generation.contracts import TransportError
+from generation.web_budget import WebBudgetBlocked, configured_budget, reserve_submission
+from generation import local_portrait, neck_fit
+from generation.heic_upload import decode_heic
+from generation.paths import REPO
+
+TRIAL_DETECTOR = None
+TRIAL_RECIPE = local_portrait.RECIPE
+TRIAL_FIT = False
+FIT_VERSION = neck_fit.VERSION
 
 ROUTES = {"comfyui": "项目私有绘图机", **{k: v["display_name"] for k, v in provider_configs("web_trial").items()}}
 
@@ -54,17 +64,19 @@ def active_route():
 
 
 def consent_id(route):
+    if TRIAL_DETECTOR:
+        return "photo-use-v3/" + route + "/" + TRIAL_RECIPE + ("/" + FIT_VERSION if TRIAL_FIT else "")
     return "photo-use-v2/" + route
 
 
 ROOT = APP / "results"
-ROOT.mkdir(exist_ok=True)
 DB = ROOT / "jobs.sqlite3"
 MANIFEST = mf.load_or_build()
 PHOTO_TTL = 1800
 RESULT_TTL = 86400
 WAKE = threading.Event()
 SUBMIT_LOCK = threading.Lock()
+UPLOAD_SLOTS = threading.BoundedSemaphore(2)
 STAGES = {"queued": "等待创作", "generating": "正在绘制你的角色",
           "composing": "正在搭配爱车和风景", "done": "你的合照好了", "failed": "这次没能完成"}
 
@@ -86,6 +98,7 @@ def connection():
 
 
 def initialize():
+    ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     with connection() as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, owner TEXT, created REAL)")
@@ -103,20 +116,66 @@ def update(job, stage, **extra):
                    [*values.values(), job])
 
 
+def _delete_photo(db, pid):
+    try:
+        for suffix in (".jpg", ".png"):
+            (ROOT / (pid + suffix)).unlink(missing_ok=True)
+    except OSError:
+        return  # 保留索引，下轮清理继续删除。
+    db.execute("DELETE FROM photos WHERE id=?", (pid,))
+
+
+def store_photo(photo, owner):
+    """先登记不可提交的裁切，写盘完成后再激活。崩溃时由 clean 回收。"""
+    pid = uuid.uuid4().hex
+    path = ROOT / (pid + ".png")
+    with SUBMIT_LOCK:
+        with connection() as db:
+            count = db.execute("SELECT COUNT(*) FROM photos WHERE owner=?", (owner,)).fetchone()[0]
+            total = db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
+            if count >= 10 or total >= 100:
+                return None
+            if path.exists() or path.with_suffix(".jpg").exists():
+                raise FileExistsError
+            db.execute("INSERT INTO photos VALUES (?,?,NULL)", (pid, owner))
+        try:
+            photo.info.clear()
+            with path.open("xb") as stream:
+                photo.save(stream, "PNG")
+            with connection() as db:
+                db.execute("UPDATE photos SET created=? WHERE id=?", (time.time(), pid))
+        except Exception:
+            with connection() as db:
+                _delete_photo(db, pid)
+            raise
+    return pid
+
+
 def clean():
-    now = time.time()
-    with connection() as db:
-        for row in db.execute("SELECT id FROM photos WHERE created<?", (now - PHOTO_TTL,)).fetchall():
-            active = db.execute("SELECT 1 FROM jobs WHERE photo=? AND stage IN ('queued','generating','composing')",
-                                (row["id"],)).fetchone()
-            if not active:
-                for suffix in (".jpg", ".png"):
-                    (ROOT / (row["id"] + suffix)).unlink(missing_ok=True)
-                db.execute("DELETE FROM photos WHERE id=?", (row["id"],))
-        for row in db.execute("SELECT id FROM jobs WHERE expires<?", (now,)).fetchall():
-            import shutil
-            shutil.rmtree(ROOT / row["id"], ignore_errors=True)
+    # 仅单进程。与上传和入队互斥，避免删掉正在写入或刚被引用的裁切。
+    with SUBMIT_LOCK, connection() as db:
+        now = time.time()
+        expired = db.execute("""
+            SELECT id FROM jobs WHERE expires<=? AND stage NOT IN ('generating','composing')
+        """, (now,)).fetchall()
+        for row in expired:
+            folder = ROOT / row["id"]
+            try:
+                if folder.exists():
+                    shutil.rmtree(folder)
+            except OSError:
+                # 保留索引供下次重试。过期排队项不再占用队列容量。
+                db.execute("UPDATE jobs SET stage='failed' WHERE id=? AND stage='queued'", (row["id"],))
+                continue
             db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
+        unused = db.execute("""
+            SELECT id FROM photos WHERE (created IS NULL OR created<=?) AND NOT EXISTS (
+                SELECT 1 FROM jobs WHERE photo=photos.id AND
+                    (stage IN ('generating','composing') OR (stage='queued' AND expires>?))
+            )
+        """, (now - PHOTO_TTL, now)).fetchall()
+        for row in unused:
+            _delete_photo(db, row["id"])
 
 
 WEB_LOOKS = {"男": "M3", "女": "F1"}
@@ -140,6 +199,48 @@ def choose(gender):
             "person_spec_version": person.specs()["version"]}
 
 
+class TrialFitError(ValueError):
+    """校正版本冲突或本地处理失败时禁止重发。"""
+
+
+def _check_fit_version(choice):
+    if (choice.get("local_proportions") != (FIT_VERSION if TRIAL_FIT else None)
+            or TRIAL_FIT and (not TRIAL_DETECTOR or TRIAL_RECIPE != local_portrait.RECIPE
+                              or choice.get("provider") != local_portrait.PROVIDER
+                              or choice.get("prompt_version") != TRIAL_RECIPE
+                              or choice.get("consent") != consent_id(local_portrait.PROVIDER))):
+        raise TrialFitError("任务与当前校正配置不一致")
+
+
+def _compose_layer(layer, choice, *, adjusted=False):
+    composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
+                               look_id=choice["look"], background=choice["background"], person_override=layer)
+    if adjusted:
+        composed.combo["local_proportions"] = FIT_VERSION
+    report = qa.verify(composed, MANIFEST["rules"])
+    if report["verdict"] != "PASS":
+        raise ValueError("作品校验未通过")
+    report["person_review"] = pending_review()
+    return composed, report
+
+
+def _save_posters(folder, result, choice, info):
+    composed, report = _compose_layer(result, choice)
+    if TRIAL_FIT:
+        # 同一份原始人物、同一组车景。对照留在私有任务目录，不增加下载接口。
+        (folder / "before-qa.json").write_text(json.dumps(report, ensure_ascii=False))
+        labeling.save_person_poster(composed, folder / "before.png", info, choice["person_spec_version"])
+        with Image.open(result) as layer:
+            adjusted, proportions = neck_fit.fit_person(layer, TRIAL_DETECTOR)
+            if proportions.get("version") != FIT_VERSION:
+                raise TrialFitError("校正报告与授权版本不一致")
+            adjusted.save(folder / "adjusted.png")
+        composed, report = _compose_layer(folder / "adjusted.png", choice, adjusted=True)
+        report["proportions"] = proportions
+    (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
+    labeling.save_person_poster(composed, folder / "poster.png", info, choice["person_spec_version"])
+
+
 def finish_job(job):
     folder = ROOT / job["id"]
     folder.mkdir(exist_ok=True)
@@ -149,6 +250,7 @@ def finish_job(job):
             or choice["person_spec_version"] != person.specs()["version"]):
         raise ValueError("创作素材已更新，请重新提交")
     route = choice.get("provider", "comfyui")
+    _check_fit_version(choice)
     if route != "comfyui" and choice.get("consent") != consent_id(route):
         raise ValueError("缺少该服务的照片使用授权")
     update(job["id"], "generating")
@@ -164,25 +266,30 @@ def finish_job(job):
     else:
         cropped = ROOT / (job["photo"] + ".png")
         source = cropped if cropped.exists() else ROOT / (job["photo"] + ".jpg")
-        req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
-                           cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
-        result, info = run_person(req, route, folder, expected_model=choice.get("person_model"))
+        if TRIAL_DETECTOR:
+            req = local_portrait.request(cropped.read_bytes(), choice, recipe=TRIAL_RECIPE)
+        else:
+            req = make_request(source.read_bytes(), look, MANIFEST, choice.get("reference_mode", "photo_only"),
+                               cropped=cropped.exists(), prompt_version=choice.get("prompt_version"))
+        result, info = run_person(
+            req, route, folder, expected_model=choice.get("person_model"),
+            before_submit=lambda: reserve_submission(ROOT, os.environ, job["id"], choice, req),
+        )
     update(job["id"], "composing")
-    composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
-                               look_id=look, background=choice["background"], person_override=result)
-    report = qa.verify(composed, MANIFEST["rules"])
-    if report["verdict"] != "PASS":
-        raise ValueError("作品校验未通过")
-    report["person_review"] = pending_review()
-    (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
-    labeling.save_person_poster(composed, folder / "poster.png", info, choice["person_spec_version"])
+    try:
+        _save_posters(folder, result, choice, info)
+    except Exception as exc:
+        if TRIAL_FIT:
+            raise TrialFitError("本地校正或合成中断") from exc
+        raise
     update(job["id"], "done")
 
 
 def process_next():
     clean()
     with connection() as db:
-        row = db.execute("SELECT * FROM jobs WHERE stage='queued' ORDER BY created LIMIT 1").fetchone()
+        row = db.execute("SELECT * FROM jobs WHERE stage='queued' AND expires>? ORDER BY created LIMIT 1",
+                         (time.time(),)).fetchone()
     if not row:
         return False
     job = dict(row)
@@ -192,14 +299,21 @@ def process_next():
             finish_job(job)
         except (TimeoutError, OSError, TransportError):
             # 仅重取已知任务或重做本地合成。同步提交状态不明时不能再发。
-            if not state.exists() or json.loads(state.read_text())["stage"] not in ("submitted", "ready"):
+            if (read_call_state(state) or {}).get("stage") not in ("submitted", "ready"):
                 raise
             finish_job(job)
     except Exception as exc:
-        stage = json.loads(state.read_text())["stage"] if state.exists() else None
-        unknown = isinstance(exc, UnconfirmedSubmission) or stage == "submitting"
+        try:
+            stage = (read_call_state(state) or {}).get("stage")
+        except UnconfirmedSubmission:
+            stage = "unreadable"
+        unknown = isinstance(exc, UnconfirmedSubmission) or stage in ("submitting", "unreadable")
         message = ("绘图服务接单状态待核对，已停止重复提交。"
                    if unknown else "这次创作中断，请重新试一次")
+        if isinstance(exc, WebBudgetBlocked):
+            message = "本轮试用额度暂不可用，未发起生图。"
+        if isinstance(exc, TrialFitError):
+            message = "颈肩校正或校验未完成，已停止，请核对本地结果。"
         update(job["id"], "failed", error=message, diagnostics=json.dumps(
             {"error_type": type(exc).__name__, "call_stage": stage}))
     return True
@@ -280,7 +394,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "image/jpeg", (APP / "assets/cover.jpg").read_bytes())
         if path == "/api/config":
             route = active_route()
-            return self.json(200, {"mode": ROUTES[route], "consent": consent_id(route),
+            label = ROUTES[route]
+            if TRIAL_DETECTOR:
+                name = "H4.7" if TRIAL_RECIPE == local_portrait.RECIPE else "H4.7 · 32%"
+                if TRIAL_FIT:
+                    name = "H4.7 · 颈肩校正"
+                label += f"（{name}，自拍裁切和去头服装图）"
+            return self.json(200, {"mode": label, "consent": consent_id(route),
                 "looks": {k: person.specs()["looks"][k] for k in WEB_LOOKS.values()}, "photo_minutes": 30, "result_hours": 24})
         if path.startswith("/api/tasks/") or path.startswith("/api/result/"):
             tid = path.rsplit("/", 1)[-1].removesuffix(".png")
@@ -320,27 +440,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(415, {"error": "提交格式不正确"})
             data = json.loads(self.rfile.read(length))
             path = urlsplit(self.path).path
+            if not isinstance(data, dict):
+                return self.json(422, {"error": "请求格式不正确"})
             if path == "/api/photos":
-                raw = base64.b64decode(data["image"].split(",", 1)[1], validate=True)
-                photo = identity_crop(raw, require_single=True)
-                pid = uuid.uuid4().hex
-                with SUBMIT_LOCK:
-                    with connection() as db:
-                        count = db.execute("SELECT COUNT(*) FROM photos WHERE owner=?", (self.session,)).fetchone()[0]
-                        total = db.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
-                        if count >= 10 or total >= 100:
-                            return self.json(429, {"error": "照片上传较多，请稍后再来"})
-                        photo.save(ROOT / (pid + ".png"), "PNG")
-                        db.execute("INSERT INTO photos VALUES (?,?,?)", (pid, self.session, time.time()))
+                image = data.get("image")
+                if not isinstance(image, str) or "," not in image:
+                    return self.json(422, {"error": "请重新选择照片"})
+                if not UPLOAD_SLOTS.acquire(blocking=False):
+                    return self.json(429, {"error": "照片处理中，请稍后再试"})
+                try:
+                    raw = base64.b64decode(image.split(",", 1)[1], validate=True)
+                    if image.partition(",")[0] == "data:image/heic;base64":
+                        if data.get("consent") != consent_id(active_route()):
+                            raise ValueError("请确认 HEIC 原图的照片使用说明")
+                        raw = decode_heic(raw)
+                    photo = (local_portrait.crop(raw, TRIAL_DETECTOR) if TRIAL_DETECTOR
+                             else identity_crop(raw, require_single=True))
+                    pid = store_photo(photo, self.session)
+                finally:
+                    UPLOAD_SLOTS.release()
+                if not pid:
+                    return self.json(429, {"error": "照片上传较多，请稍后再来"})
                 return self.json(200, {"photo_id": pid})
             if path == "/api/tasks":
                 key = str(data.get("request_id", ""))
                 if not re.fullmatch("[a-f0-9-]{20,64}", key):
                     raise ValueError("请刷新页面后重试")
                 with SUBMIT_LOCK, connection() as db:
-                    found = db.execute("SELECT id FROM jobs WHERE owner=? AND request_key=?",
+                    found = db.execute("SELECT id,choice FROM jobs WHERE owner=? AND request_key=?",
                                        (self.session, key)).fetchone()
                     if found:
+                        _check_fit_version(json.loads(found["choice"]))
+                        if TRIAL_FIT and data.get("consent") != consent_id(active_route()):
+                            raise ValueError("请刷新并确认当前绘图服务的照片使用说明")
                         return self.json(200, {"task_id": found["id"]})
                     photo = db.execute("SELECT * FROM photos WHERE id=? AND owner=? AND created>?",
                         (data.get("photo_id"), self.session, time.time() - PHOTO_TTL)).fetchone()
@@ -357,6 +489,13 @@ class Handler(BaseHTTPRequestHandler):
                     choice = choose(data.get("gender"))
                     choice.update(provider=route, person_model=route_model(route), consent=consent_id(route), reference_mode="photo_only",
                                   prompt_version=PHOTO_PROMPT_VERSION)
+                    if TRIAL_DETECTOR:
+                        choice.update(reference_mode="T03", prompt_version=TRIAL_RECIPE)
+                        if TRIAL_FIT:
+                            choice["local_proportions"] = FIT_VERSION
+                    budget = configured_budget(os.environ, route)
+                    if budget:
+                        choice["web_budget"] = budget
                     tid = uuid.uuid4().hex
                     db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?)",
                         (tid, self.session, key, photo["id"], time.time(), time.time() + RESULT_TTL,
@@ -364,16 +503,38 @@ class Handler(BaseHTTPRequestHandler):
                 WAKE.set()
                 return self.json(202, {"task_id": tid})
             return self.json(404, {"error": "接口不存在"})
-        except (ValueError, KeyError, TypeError, OSError) as exc:
+        except (OSError, sqlite3.Error):
+            return self.json(503, {"error": "存储暂时不可用，请稍后重试"})
+        except (ValueError, KeyError, TypeError) as exc:
             return self.json(422, {"error": str(exc)[:160]})
 
 
 def main():
+    global TRIAL_DETECTOR, TRIAL_RECIPE, TRIAL_FIT, ROOT, DB
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--h47-local", type=Path, metavar="YUNET_ONNX",
+                        help="仅在 127.0.0.1 开启 H4.7 双图试验，需独立预算与本机检测器")
+    parser.add_argument("--h47-recipe", choices=tuple(local_portrait.PROMPTS),
+                        help="选择已冻结的本机双图配方，默认保留 H4.7 薄涂原版")
+    parser.add_argument("--h47-fit", action="store_true",
+                        help="仅在本机 H4.7 薄涂原版试验中保存原图并进行本地颈肩校正")
     args = parser.parse_args()
-    active_route()  # 启动工作线程前校验发布范围，避免恢复任务时误用配置。
+    if args.h47_fit and (not args.h47_local or args.h47_recipe not in (None, local_portrait.RECIPE)):
+        parser.error("--h47-fit 仅适用于 --h47-local 的 H4.7 薄涂原版")
+    if args.h47_recipe and not args.h47_local:
+        parser.error("--h47-recipe 只能用于 --h47-local 试验")
+    route = active_route()
+    if args.h47_local:
+        name = local_portrait.trial_id(args.host, route, os.environ, args.h47_local)
+        TRIAL_DETECTOR = args.h47_local.resolve()
+        TRIAL_RECIPE = args.h47_recipe or local_portrait.RECIPE
+        TRIAL_FIT = args.h47_fit
+        ROOT = REPO / "output" / "portrait_upload_trials" / name
+        DB = ROOT / "jobs.sqlite3"
+    if not configured_budget(os.environ, route) and route != "comfyui":
+        print("警告：当前网页试用未配置独立的模型总费用上限。", file=sys.stderr)
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     initialize()
     threading.Thread(target=work, daemon=True).start()

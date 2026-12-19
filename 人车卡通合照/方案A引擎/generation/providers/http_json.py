@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import io
 import json
 import os
@@ -23,6 +24,41 @@ from PIL import Image
 from ..contracts import (GenerationRequest, RawGeneration, TransportError,
                          ProviderUnavailable)
 from .base import HeadGenerator
+
+
+_MAX_RESPONSE_BYTES = 25_000_000
+_READ_SIZE = 64 * 1024
+
+
+def _read_response(response, deadline):
+    """分块读取。短读后仍有可能有数据，只有收到 EOF 才核对完整长度。"""
+    declared = getattr(response, "headers", {}).get("Content-Length")
+    if declared is not None:
+        if not re.fullmatch(r"[0-9]{1,18}", declared.strip()):
+            raise TransportError("响应长度无效")
+        declared = int(declared)
+        if declared > _MAX_RESPONSE_BYTES:
+            raise TransportError("响应过大")
+    read = getattr(response, "read1", None) or response.read
+    body = bytearray()
+    while True:
+        if time.monotonic() >= deadline:
+            raise TimeoutError()
+        block = read(min(_READ_SIZE, _MAX_RESPONSE_BYTES + 1 - len(body)))
+        if not block:
+            break
+        body.extend(block)
+        if len(body) > _MAX_RESPONSE_BYTES:
+            raise TransportError("响应过大")
+    if declared is not None and len(body) != declared:
+        raise TransportError("响应长度不符")
+    return body
+
+
+def _request_id(value):
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        return value
+    return None
 
 
 def _dig(obj, path: str):
@@ -104,6 +140,19 @@ class HttpJsonProvider(HeadGenerator):
         except json.JSONDecodeError as exc:
             raise ProviderUnavailable(f"{self.name}: payload 模板渲染后不是合法 JSON：{exc}") from exc
 
+    def _fetch(self, request, timeout):
+        # 收到响应前连接中断也不能重发。保留错误类型，隐藏签名 URL、响应内容及凭据。
+        deadline = time.monotonic() + timeout
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as res:
+                header_id = getattr(res, "headers", {}).get("X-Request-Id")
+                return _read_response(res, deadline), _request_id(header_id)
+        except urllib.error.HTTPError as exc:
+            exc.close()
+            raise TransportError(f"{self.name}: 接口返回 {exc.code}") from None
+        except (http.client.HTTPException, OSError, ValueError) as exc:
+            raise TransportError(f"{self.name}: 请求失败 {type(exc).__name__}") from None
+
     def _image_from_response(self, data: dict) -> Image.Image:
         rule = self.cfg["response"]
         try:
@@ -129,19 +178,18 @@ class HttpJsonProvider(HeadGenerator):
             raise ProviderUnavailable(f"{self.name}: 未知 response.kind {kind}")
         if not isinstance(url, str) or not url.startswith("https://"):
             raise TransportError(f"{self.name}: 响应图片地址不可用")
-        with urllib.request.urlopen(url, timeout=60) as res:
-            payload = res.read(25_000_000)
+        payload, _ = self._fetch(url, timeout=60)
         try:
             return Image.open(io.BytesIO(payload)).convert("RGBA")
-        except Exception as exc:
-            raise TransportError(f"{self.name}: 结果图片无法解码") from exc
+        except Exception:
+            raise TransportError(f"{self.name}: 结果图片无法解码") from None
 
     def _image_from_base64(self, value: str) -> Image.Image:
         try:
             encoded = value.split(",", 1)[-1]
             return Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))).convert("RGBA")
-        except Exception as exc:
-            raise TransportError(f"{self.name}: base64 图片解码失败") from exc
+        except Exception:
+            raise TransportError(f"{self.name}: base64 图片解码失败") from None
 
     def generate(self, req: GenerationRequest) -> RawGeneration:
         if not self.available():
@@ -151,16 +199,17 @@ class HttpJsonProvider(HeadGenerator):
         token = os.getenv(self.cfg["auth_env"], "")
         request = urllib.request.Request(
             endpoint, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            headers={"Content-Type": "application/json"},
         )
-        started = time.time()
+        request.add_unredirected_header("Authorization", "Bearer " + token)
+        started = time.monotonic()
+        body, header_id = self._fetch(request, self.cfg.get("timeout_seconds", 220))
         try:
-            with urllib.request.urlopen(request, timeout=self.cfg.get("timeout_seconds", 220)) as res:
-                data = json.load(res)
-        except urllib.error.HTTPError as exc:
-            raise TransportError(f"{self.name}: 接口返回 {exc.code}") from exc
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-            raise TransportError(f"{self.name}: 请求失败 {type(exc).__name__}") from exc
+            data = json.loads(body)
+        except (ValueError, RecursionError):
+            raise TransportError(f"{self.name}: JSON 响应无效") from None
+        if not isinstance(data, dict):
+            raise TransportError(f"{self.name}: JSON 响应缺少对象")
         image = self._image_from_response(data)
         alpha_source = "provider"
         if image.getchannel("A").getextrema() == (255, 255):
@@ -177,14 +226,18 @@ class HttpJsonProvider(HeadGenerator):
                 if ok:
                     image.putalpha(Image.fromarray(alpha))
                     alpha_source = "white_matte"
-        latency = int((time.time() - started) * 1000)
+        latency = int((time.monotonic() - started) * 1000)
         parts = urlsplit(endpoint)
-        request_id = data.get("request_id")
-        if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id):
-            request_id = None
+        parameters = {"alpha_source": alpha_source, "content_mode": self.cfg.get("content_mode"),
+                      "attempt": req.attempt, "request_id": _request_id(data.get("request_id")) or header_id}
+        usage = data.get("usage")
+        if isinstance(usage, dict):
+            counts = {k: usage[k] for k in ("input_images", "generated_images")
+                      if type(usage.get(k)) is int and usage[k] >= 0}
+            if counts:
+                parameters["usage"] = counts
         return RawGeneration(
             image=image, provider=self.name, model=self.cfg.get("model", ""),
             latency_ms=latency, response_ref=f"{parts.netloc}{parts.path}",
-            parameters={"alpha_source": alpha_source, "content_mode": self.cfg.get("content_mode"),
-                        "attempt": req.attempt, "request_id": request_id},
+            parameters=parameters,
         )
