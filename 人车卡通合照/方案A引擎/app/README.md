@@ -2,7 +2,7 @@
 
 ## 试用成本控制与回收
 
-网页新任务使用 V9 单自拍。H4.7 只在实验命令中开放。未发布任何本轮修改，启动新版本前先确认成本与数据处理范围。
+默认网页使用 V9 单自拍。H4.7 仅在显式启动的本机试验和离线评测命令中开放。未部署。启动前先确认费用和照片处理范围。
 
 云服务可在服务端设置一套累计试用额度。三个变量同时填写，禁止复用研究授权。未设置时为兼容既有开发站仅输出启动警告，没有全站费用上限，公开测试前应显式配置并验证。设置不完整或数值无效将拒绝启动。
 
@@ -52,3 +52,18 @@ API 为 POST /api/photos、POST /api/tasks、GET /api/tasks/{id}、GET /api/resu
 启动配置 `HIMA_PERSON_PROVIDER` 默认 comfyui，候选同步服务为 seedream55_person 和 qwen30_person，凭证在服务端注入。当前火山测试入口已开启小范围试用。公开投放前仍需完成模型效果验收及服务商数据处理核验。单实例运行。一张自拍只储存验过的单脸 PNG 裁切，历史 JPG 任务依旧可以读取。新前端读取 /api/config 的 mode 与 consent，展示接收方，将勾选的同意版本随 /api/tasks 提交；旧页面在重新提交时需要刷新。
 
 任务目录的 generation.json 记录选定模型、用途、参考角色与哈希、业务和实发提示词摘要，以及当前状态。遇到 submitting 且找不到持久化回图或远端编号，先核对供应商记录。遇到 submitted 使用原编号取图。ready 可复用人物层进行本地合成。详情见仓库架构文档。默认网页没有自动备用供应商。
+
+## 本机 H4.7 上传试验
+
+根目录执行 `sh scripts/check.sh` 可离线回归。下面是额外的本机试验步骤。不要绑定公开入口，不要在现有测试站端口运行。清理试验文件时保留预算账本。
+
+1. 在引擎目录使用独立 Python 环境，安装 requirements.txt。浏览器无法直接预览 HEIC 时，后端还需要 `python -m pip install -r requirements-heic.txt`。回退路径限 3 MiB、4000 万像素以内，重新勾选同意后才传项目后端。模型收到的头部裁切不含 EXIF。
+2. 单独获取 [OpenCV Zoo 中固定版本的 YuNet](https://github.com/opencv/opencv_zoo/tree/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet) 文件 `face_detection_yunet_2023mar.onnx`，保留原许可。使用实际二进制文件，启动时校验摘要。默认网页不依赖此文件。
+3. 开始新一轮付费试验前确认样本、次数、总额度和服务商，配置服务端 ARK_API_KEY 与上文三个额度变量。每次为两张输入加一张输出，单次预占至少 23 分，按实际价格更新。试验独立编号与额度不可挪作其他用途。下列命令只启动本机站，提交任务会计费。
+
+```sh
+HIMA_PERSON_PROVIDER=seedream55_person HIMA_PERSON_CHANNEL=web_trial \
+  python app/server.py --host 127.0.0.1 --port 18792 --h47-local "$YUNET_ONNX"
+```
+
+4. 浏览器访问本机端口。确认授权区标明 H4.7、自拍裁切和去头服装图。逐个选原文件、选择性别、勾选授权、生成和保存。再次测试需从原图重新选择，记录首次失败，不重发状态未知的请求。独立数据库及费用记录位于仓库下 `output/portrait_upload_trials/编号/`，无需复制任何默认网页数据。
