@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#55c8f8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="嗨马的享界 G9 装满啦！滑动行李，为最后一件腾个位置。你能几步装好？">
+  <meta property="og:title" content="后备箱还差一件！">
+  <meta property="og:description" content="嗨马的车快装满啦，来帮忙挪挪行李！">
+  <meta property="og:image" content="art/g9-16.webp">
+  <title>后备箱还差一件！ · 嗨马出游记</title>
+  <link rel="icon" href="art/haima.webp">
+  <link rel="preload" href="art/type.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="art/title.svg" as="image">
+  <link rel="preload" href="art/lake.webp" as="image">
+  <link rel="preload" href="art/g9-0.webp" as="image">
+  <link rel="preload" href="art/g9-16.webp" as="image">
+  <link rel="preload" href="art/trunk.webp" as="image">
+  <link rel="modulepreload" href="ui.js">
+  <link rel="modulepreload" href="engine.js">
+  <link rel="modulepreload" href="trips.js">
+  <link rel="modulepreload" href="board.js">
+  <link rel="modulepreload" href="foley.js">
+  <link rel="modulepreload" href="player.js">
+  <link rel="stylesheet" href="game.css">
+  <script type="module" src="game.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M7 23Q2 25 2 20Q2 18 6 15L20 4Q24 1 28 4L42 15Q47 19 45 22Q43 25 40 23V38Q40 44 34 44H29V33Q29 28 24 28Q19 28 19 33V44H13Q7 44 7 38Z"/>
+      </symbol>
+      <symbol id="i-sound" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M5 16H11L21 7Q26 4 26 10V38Q26 44 21 41L11 32H5Q2 32 2 28V20Q2 16 5 16Z"/>
+        <path d="M32 16Q39 24 32 32M39 9Q51 24 39 39" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-mute" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M5 16H11L21 7Q26 4 26 10V38Q26 44 21 41L11 32H5Q2 32 2 28V20Q2 16 5 16Z"/>
+        <path d="M33 18L44 30M44 18L33 30" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-undo" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M19 13V7Q19 2 15 5L3 16Q0 19 3 22L15 33Q19 36 19 31V25C33 23 39 30 40 40Q41 44 43 41C51 18 35 12 19 13Z"/>
+      </symbol>
+      <symbol id="i-reset" viewBox="0 0 48 48">
+        <path d="M11 14A16.5 16.5 0 1 1 8 30" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
+        <path d="M5 6Q4 2 8 3L23 18Q26 22 21 22H8Q5 22 5 19Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-next" viewBox="0 0 48 48"><path d="M13 7L32 24L13 41" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-fast" viewBox="0 0 48 48"><path d="M6 9L19 24L6 39M26 9L40 24L26 39" fill="none" stroke="currentColor" stroke-width="9.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-help" viewBox="0 0 48 48">
+        <path d="M12 16C12 0 37 0 36 15C35 24 23 22 23 30" fill="none" stroke="currentColor" stroke-width="8.5" stroke-linecap="round"/>
+        <circle cx="23" cy="41" r="4.8" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 48 48"><path d="M10 10L38 38M38 10L10 38" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round"/></symbol>
+      <symbol id="i-share" viewBox="0 0 48 48"><path d="M2 39Q3 16 25 13V6Q25 1 29 4L45 18Q48 21 45 24L29 37Q25 40 25 35V28Q14 27 6 40Q2 44 2 39Z" fill="currentColor"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 48 48">
+        <path d="M14 21V15a10 10 0 0 1 20 0v6" fill="none" stroke="currentColor" stroke-width="7"/>
+        <rect x="6" y="18" rx="6" width="36" height="26" fill="currentColor"/><circle cx="24" cy="29" r="4.4" fill="#52657a"/><rect x="22" y="30" width="4" height="8" fill="#52657a"/>
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 48 48"><path d="M6 25L18 37L42 11" fill="none" stroke="currentColor" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 48 48"><path fill="currentColor" d="M19 5Q24 0 29 5L44 21Q48 26 41 26H32V40Q32 45 27 45H21Q16 45 16 40V26H7Q0 26 4 21Z"/></symbol>
+      <symbol id="i-glint" viewBox="0 0 48 48"><path d="M24 0Q28 20 46 24Q28 28 24 48Q20 28 2 24Q20 20 24 0Z" fill="currentColor"/></symbol>
+    </defs>
+  </svg>
+  <div id="world" aria-hidden="true">
+    <div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+    <img id="scenery" src="art/lake.webp" alt="">
+    <div class="drift"></div>
+  </div>
+  <main id="safe">
+    <div id="stage">
+      <div id="screen" data-view="boot"><img class="boot" src="art/haima.webp" alt="嗨马正在装车"></div>
+      <div id="popup" hidden></div>
+      <div id="toast" role="status" aria-live="polite" hidden></div>
+      <div id="effects" aria-hidden="true"></div>
+      <div id="loader" hidden role="status">
+        <div class="paper">
+          <img src="art/haima.webp" alt="">
+          <span>嗨马正在搬行李…</span>
+          <div>
+            <p>有行李没加载出来</p>
+            <button class="cta" data-act="retry"><span>重新加载</span></button>
+            <button class="also" data-act="quit-load">回到首页</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <noscript>请在开启 JavaScript 的浏览器里打开游戏。</noscript>
+</body>
+</html>
