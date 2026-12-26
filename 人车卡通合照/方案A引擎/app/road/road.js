@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const storageKey = "hima.trip.1";
+  const storageKey = "hima.trip.2";
   let book,
     round,
     match,
@@ -129,6 +129,10 @@
   }
 
   const profile = () => book.profiles[match.profile];
+  const released = () => book.released?.includes(match.profile);
+  const canDraw = () => !!(book.consent && released());
+  const sceneOnly = () => !book.proof && !released();
+  const proofOnly = () => book.proof && !released();
   const looks = () =>
     profile().pair.slice(match.style * 2, match.style * 2 + 2);
   const key = () => [match.profile, match.frame, round.selected].join("-");
@@ -136,8 +140,8 @@
     round.editing = false;
     match = matchTrip(book, round.answers);
     if (!match) return question();
-    const p = profile(),
-      v = book.vehicles[match.profile[0]];
+    const p = profile();
+    if (!released() || book.pictures) round.job = null;
     if (!looks().includes(round.selected)) round.selected = looks()[p.first];
     page("result");
     $("issued").textContent =
@@ -152,8 +156,24 @@
       }),
     );
     $("story").textContent = p.story;
-    $("meaning").textContent = "你选了" + match.traces[0] + "。" + v.line;
-    $("vehicle").textContent = v.name + " · " + p.colors[match.frame];
+    const moments = match.evidence
+      .slice(0, 2)
+      .sort((a, b) => a - b)
+      .map(
+        (n) =>
+          book.questions[n - 1].options.find(
+            ([code]) => code === round.answers[n - 1],
+          )[4],
+      );
+    $("moments").textContent = "你" + moments[0] + "，也" + moments[1] + "。";
+    $("meaning").textContent = p.line;
+    $("vehicle").textContent = p.name;
+    if (!sceneOnly()) {
+      const color = document.createElement("span");
+      color.textContent = " · " + p.colors[match.frame];
+      $("vehicle").append(color);
+    }
+    $("looks").hidden = sceneOnly();
     $("why").open = false;
     $("traces").replaceChildren(
       ...match.traces.map((trace, i) => {
@@ -185,7 +205,7 @@
     $("revise").disabled = $("restart").disabled = false;
     $("task").hidden = true;
     $("recover").hidden = true;
-    $("openPhoto").hidden = !book.consent;
+    $("openPhoto").hidden = !canDraw();
     $("name").focus({ preventScroll: true });
     paint();
     if (round.job) {
@@ -214,6 +234,13 @@
         : "你喜欢风里抓拍的自在，给你搭了") +
       outfit +
       "。";
+    if (sceneOnly())
+      $("styling").textContent =
+        "为你选了" +
+        setting +
+        "作背景，搭配" +
+        outfit +
+        "。这款车型的合照还在准备，先送你一张风景版。";
     for (const b of $("looks").children)
       b.setAttribute("aria-pressed", b.value === round.selected);
     poster.hidden = true;
@@ -231,10 +258,11 @@
       poster.alt = [
         profile().title,
         profile().quote.replace(/。$/, ""),
-        book.vehicles[match.profile[0]].name,
+        profile().name,
         profile().scenes[match.frame],
-        book.outfits[round.selected],
-        url ? "自拍合照" : "示例人物",
+        ...(sceneOnly()
+          ? ["风景海报"]
+          : [book.outfits[round.selected], url ? "自拍合照" : "示例人物"]),
       ].join("，");
       $("develop").hidden = true;
       $("mount").setAttribute("aria-busy", "false");
@@ -243,10 +271,15 @@
       save.download =
         "我的旅行人格-" + profile().title + (book.pictures ? ".webp" : ".png");
       save.setAttribute("aria-disabled", "false");
-      $("share").hidden = !navigator.canShare || !navigator.share;
+      $("share").hidden =
+        proofOnly() || !navigator.canShare || !navigator.share;
       $("tip").textContent = url
         ? "合照保留 24 小时，记得及时保存"
-        : "这是示例人物，长按海报也能保存";
+        : sceneOnly()
+          ? "这款车的合照还在准备，先收下这张风景版吧"
+          : proofOnly()
+            ? "本地试样 · 车色待审，仅供内部体验"
+            : "这是示例人物，长按海报也能保存";
       bounce(poster);
     };
     image.onerror = () => {
@@ -335,6 +368,7 @@
     ready();
   }
   $("openPhoto").onclick = () => {
+    if (!canDraw()) return;
     $("portrait").reset();
     resetFile();
     $("warning").hidden = true;
@@ -400,7 +434,7 @@
   function status(text, busy) {
     $("task").hidden = false;
     $("task").textContent = text;
-    $("openPhoto").hidden = busy || !book.consent;
+    $("openPhoto").hidden = busy || !canDraw();
     $("revise").disabled = $("restart").disabled = busy;
     for (const b of $("looks").children) b.disabled = busy;
   }
@@ -464,7 +498,8 @@
   $("recover").onclick = create;
   $("portrait").onsubmit = async (e) => {
     e.preventDefault();
-    if (sendBusy || !fileData || !$("agree").checked || round.job) return;
+    if (!canDraw() || sendBusy || !fileData || !$("agree").checked || round.job)
+      return;
     sendBusy = true;
     $("submit").textContent = "正在上传…";
     $("file").disabled = $("cancel").disabled = $("agree").disabled = true;

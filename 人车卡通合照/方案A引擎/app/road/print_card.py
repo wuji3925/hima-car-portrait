@@ -46,12 +46,19 @@ def frame_photo(photo, book, choice, sample):
     code = choice["road"][:3]
     profile = book["profiles"][code]
     number = list(book["profiles"]).index(code) + 1
-    model = book["vehicles"][code[0]]["name"]
+    model = profile["name"]
+    # 把长版型名提升到标签行，让车名和车色在小屏上仍可读。
+    label = "搭档"
+    if profile.get("trim"):
+        label += " · " + profile["trim"]
+        model = model.removesuffix(" " + profile["trim"])
     outfit = book["outfits"][choice["look"]]
     d.text((52, 74), "HIMA", fill=INK, font=font(55, "latin"), anchor="lm")
     d.line((231, 48, 231, 97), fill=INK, width=2)
     d.text((264, 71), "旅行人格照相馆", fill=INK, font=font(38, "bold"), anchor="lm")
-    d.text((1268, 75), "ON  THE  ROAD     /     VOL. 01", fill=RED, font=font(30, "latin"), anchor="rm")
+    caption = {"proof": "内部试样  ·  车色待审", "scene": "风景版  ·  五界之旅"}.get(
+        choice.get("edition"), "ON THE ROAD    /    VOL. 02")
+    d.text((1268, 75), caption, fill=RED, font=font(32, "bold"), anchor="rm")
     card.paste(photo, (34, 138))
     d.text((62, 1147), "我的旅行人格", font=font(37, "bold"), fill=RED, anchor="lm")
     d.text((53, 1265), profile["title"], font=font(126, "title"), fill=INK, anchor="lm")
@@ -60,9 +67,12 @@ def frame_photo(photo, book, choice, sample):
     for x in range(44, 1275, 24):
         d.line((x, 1465, x+12, 1465), fill="#a39f8e", width=3)
     for x, caption, value in [
-            (60, "搭档", model + " · " + choice["color"]),
+            (60, label, model if choice.get("edition") == "scene" else model + " · " + choice["color"]),
             (676, "目的地", choice["background"]),
             (1000, "示例造型" if sample else "我的造型", outfit)]:
         d.text((x, 1520), caption, font=font(33), fill="#5a6a68", anchor="lm")
-        d.text((x, 1582), value, font=font(39, "bold"), fill=INK, anchor="lm")
+        size = 39
+        while d.textlength(value, font=font(size, "bold")) > (590 if x == 60 else 300):
+            size -= 1
+        d.text((x, 1582), value, font=font(size, "bold"), fill=INK, anchor="lm")
     return card

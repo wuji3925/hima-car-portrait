@@ -1,40 +1,55 @@
-// 答案只在本页计分。服务端只接收已编目的版本、称号、构图和造型。
+// 以真实题号描述偏好，入镜（8）和取景（12）不参与车型计分。
+// 同分依次看命中题数、返程评语、出发动机、选路等，不使用目录顺序或随机数。
+const priority = [11, 1, 3, 10, 5, 2, 6, 4, 7, 9];
+
 function matchTrip(book, answers) {
   if (!Array.isArray(answers) || answers.length !== book.questions.length)
     return null;
-  const groups = {};
+  const chosen = [];
+  const styling = {};
   for (const [i, q] of book.questions.entries()) {
     const option = q.options.find(([code]) => code === answers[i]);
     if (!option) return null;
-    (groups[q.axis] ||= []).push(option);
+    chosen[i + 1] = option;
+    if (q.axis) styling[q.axis] = q.options.indexOf(option);
   }
-  // 优先选票数最多的一项。若两项同票，以最近一次选择（返程片名）为准。
-  function favorite(axis) {
-    const votes = groups[axis].map((option) => option[0]);
-    const count = (code) => votes.filter((v) => v === code).length;
-    return votes.reduce((a, b) => (count(a) > count(b) ? a : b));
+  let winner = null;
+  for (const [code, p] of Object.entries(book.profiles)) {
+    const hits = priority.filter((n) => p.signals[n - 1] === chosen[n][0]);
+    const keys = hits.filter((n) => p.keys.includes(n));
+    // 4 个特征场景至少命中 2 个。若车型有特定主题，也要命中相关场景。
+    if (keys.length < 2 || (p.focus && !keys.some((n) => p.focus.includes(n))))
+      continue;
+    const score = 2 * hits.length + keys.length;
+    if (winner && score < winner.score) continue;
+    if (winner && score === winner.score) {
+      if (hits.length < winner.hits.length) continue;
+      if (hits.length === winner.hits.length) {
+        const weight = (n, all, main) =>
+          main.includes(n) ? 3 : all.includes(n) ? 2 : 0;
+        const advantage = (n) =>
+          weight(n, hits, keys) - weight(n, winner.hits, winner.keys);
+        const first = priority.find((n) => advantage(n) !== 0);
+        if (first && advantage(first) < 0) continue;
+        // 当前题库已穷举无完全同票。未来增补时避免遍历顺序影响结果。
+        if (!first && code > winner.code) continue;
+      }
+    }
+    winner = { code, hits, keys, score };
   }
-  const wish = favorite("wish"),
-    rhythm = favorite("rhythm"),
-    voice = favorite("voice");
-  const profile = wish + rhythm + voice;
-  const frame = favorite("frame") === "g" ? 1 : 0;
-  const style = favorite("style") === "d" ? 1 : 0;
-  const detail = (axis, code) => groups[axis].find((x) => x[0] === code)[2];
+  if (!winner) return null;
+  const { code, hits, keys } = winner;
+  const focus = book.profiles[code].focus || [];
+  const evidence = [
+    ...new Set([...keys.filter((n) => focus.includes(n)), ...keys, ...hits]),
+  ].slice(0, 3);
   return {
-    profile,
-    frame,
-    style,
-    traces: [
-      detail("wish", wish),
-      detail("rhythm", rhythm),
-      detail("voice", voice),
-    ],
-    labels: [
-      { w: "探索", a: "审美", c: "相伴" }[wish],
-      rhythm === "p" ? "有备而来" : "随心出发",
-      voice === "o" ? "乐于分享" : "静静感受",
-    ],
+    profile: code,
+    frame: styling.frame,
+    style: styling.style,
+    evidence,
+    traces: evidence.map((n) => chosen[n][3]),
+    labels: evidence.map((n) => chosen[n][2]),
   };
 }
 if (typeof module !== "undefined") module.exports = matchTrip;

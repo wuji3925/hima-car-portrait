@@ -340,8 +340,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--road-review", action="store_true", help="仅在本机展示五界待审模板")
     args = parser.parse_args()
+    if args.road_review and args.host != "127.0.0.1":
+        parser.error("旅行人格内部试样仅支持本机回环地址")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server.road_review = args.road_review
     initialize()
     threading.Thread(target=work, daemon=True).start()
     print(f"合照测试版 http://{args.host}:{args.port}", flush=True)

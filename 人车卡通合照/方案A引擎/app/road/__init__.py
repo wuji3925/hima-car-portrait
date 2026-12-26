@@ -17,39 +17,53 @@ from .print_card import frame_photo
 
 ROOT = Path(__file__).resolve().parent
 BOOK = json.loads((ROOT / "journal.json").read_text(encoding="utf-8"))
+BOOK["questions"] = json.loads((ROOT / "questions.json").read_text(encoding="utf-8"))
 VERSION = BOOK["version"]
 CONSENT = VERSION + "-comfyui-1"
 RENDERS = BoundedSemaphore(2)
 
 
-def choice_for(key, manifest):
-    match = re.fullmatch(r"([wac][sp][io])-([01])-([MF][1-5])", key) if isinstance(key, str) else None
-    if not match:
+def choice_for(key, manifest, *, sample=False, proof=False):
+    match = re.fullmatch(r"([a-z0-9]{3})-([01])-([MF][1-5])", key) if isinstance(key, str) else None
+    if not match or match[1] not in BOOK["profiles"]:
         raise ValueError("请先完成旅行测试")
     code, frame, look = match.groups()
     profile = BOOK["profiles"][code]
-    model = BOOK["vehicles"][code[0]]["id"]
+    model = profile["id"]
     scene, color = profile["scenes"][int(frame)], profile["colors"][int(frame)]
     specs = person.specs()
     fit = manifest["looks"].get(look, {}).get("适配", {}).get(model)
     variant = manifest["vehicles"].get(model, {}).get("variants", {}).get(color, {})
     if (look not in profile["pair"] or look not in specs["looks"]
             or scene not in manifest["backgrounds"] or not fit
-            or fit.get("限定入口", "road") != "road" or not variant.get("accepted")
+            or fit.get("限定入口", "road") != "road" or not variant
+            or (not sample and not variant.get("accepted"))
             or variant["draw_xywh"] != fit["车辆矩形"]):
         raise ValueError("这套搭配暂时不可用，请刷新后再试")
-    return dict(model=model, color=color, look=look, background=scene,
+    edition = "released" if variant["accepted"] else ("proof" if proof else "scene")
+    return dict(edition=edition, model=model, color=color, look=look, background=scene,
                 gender=specs["looks"][look]["gender"], road=key, road_version=VERSION,
                 consent=CONSENT,
                 manifest_version=manifest["generated_at"], person_spec_version=specs["version"])
 
 
-def render(choice, manifest, layer=None):
-    if choice != choice_for(choice["road"], manifest):
+def render(choice, manifest, layer=None, *, proof=False):
+    if choice != choice_for(choice["road"], manifest, sample=layer is None, proof=proof):
         raise ValueError("旅行卡片已更新，请重新确认")
+    # 未审车色的公开入口只用背景和文字。只有本机校样可以画待审车身。
+    if choice["edition"] == "scene":
+        entry = manifest["backgrounds"][choice["background"]]["file"]
+        if not compose._check(entry, "background")["ok"]:
+            raise ValueError("背景素材已变更")
+        photo = labeling.draw_badge(Image.open(mf.resolve(entry)).convert("RGBA"))[0]
+        card = frame_photo(photo, BOOK, choice, sample=True)
+        meta = labeling.build_metadata({"trip": choice["road"], "portrait": "scene"}, VERSION)
+        meta.update(AIGC_Pipeline="风景卡，无人物与车辆", AIGC_Disclaimer="仅供娱乐，车型匹配为创意解读")
+        return card, meta, None
     result = compose.compose(manifest, model_id=choice["model"], color=choice["color"],
                              look_id=choice["look"], background=choice["background"],
-                             person_override=layer, show_title=False, ground_contacts=True)
+                             person_override=layer, show_title=False, ground_contacts=True,
+                             allow_unreviewed=choice["edition"] == "proof" and proof and layer is None)
     report = qa.verify(result, manifest["rules"])
     if report["verdict"] != "PASS":
         raise ValueError("成片校验未通过，请稍后再试")
@@ -59,6 +73,8 @@ def render(choice, manifest, layer=None):
                  poster_canvas=card.size)
     metadata = labeling.build_metadata(combo, VERSION)
     metadata["AIGC_Pipeline"] = ("模板人物示例，分层合成" if layer is None else "AI 绘制整人，分层合成")
+    if choice["edition"] == "proof":
+        metadata["AIGC_Disclaimer"] = "内部试样，车色待审，不用于公开发布或购车判断"
     return card, metadata, report
 
 
@@ -86,12 +102,13 @@ def cover(manifest):
 
 
 @lru_cache(maxsize=12)
-def sample_bytes(key, version):
+def sample_bytes(key, version, proof=False):
     manifest = mf.load_or_build()
     if manifest["generated_at"] != version:
         raise ValueError("请重新加载素材")
     with RENDERS:
-        card, metadata, _ = render(choice_for(key, manifest), manifest)
+        choice = choice_for(key, manifest, sample=True, proof=proof)
+        card, metadata, _ = render(choice, manifest, proof=proof)
         stream = io.BytesIO()
         labeling.save_png(card, stream, metadata)
         return stream.getvalue()
@@ -107,20 +124,39 @@ def illustration(name, version):
     return scenery(manifest, int(name))
 
 
+def local_review(handler):
+    # 关停反向代理、非回环地址与非本机 Host 的校样入口。
+    return bool(getattr(handler.server, "road_review", False)
+                and handler.client_address[0] == "127.0.0.1"
+                and handler.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost")
+                and not any(k.lower().startswith(("forwarded", "x-forwarded", "x-real-ip"))
+                            for k in handler.headers))
+
+
+def released_profiles(manifest):
+    return [k for k, p in BOOK["profiles"].items() if all(
+        manifest["vehicles"][p["id"]]["variants"][color]["accepted"] for color in p["colors"])]
+
+
 def serve(handler, path, manifest, enabled):
     files = {"": ("index.html", "text/html"), "road.css": ("road.css", "text/css"),
              "match.js": ("match.js", "text/javascript"), "road.js": ("road.js", "text/javascript")}
+    proof = local_review(handler)
+    if proof:
+        files.update({"guide": ("gallery.html", "text/html"), "gallery.css": ("gallery.css", "text/css"),
+                      "gallery.js": ("gallery.js", "text/javascript")})
     name = path.removeprefix("/road").removeprefix("/")
     if name in files:
         filename, mime = files[name]
         return handler.send(200, mime + "; charset=utf-8", (ROOT / filename).read_bytes())
     if name == "book":
         return handler.json(200, {**BOOK, "scenery": list(manifest["backgrounds"]),
-                                  "consent": CONSENT if enabled else None})
+                                  "consent": CONSENT if enabled else None, "proof": proof,
+                                  "released": released_profiles(manifest)})
     try:
         sample = re.fullmatch(r"sample/([a-z0-9A-Z-]{8})\.png", name)
         if sample:
-            return handler.send(200, "image/png", sample_bytes(sample[1], manifest["generated_at"]))
+            return handler.send(200, "image/png", sample_bytes(sample[1], manifest["generated_at"], proof))
         scene = re.fullmatch(r"(cover|[0-9])\.webp", name)
         if scene:
             return handler.send(200, "image/webp", illustration(scene[1], manifest["generated_at"]))

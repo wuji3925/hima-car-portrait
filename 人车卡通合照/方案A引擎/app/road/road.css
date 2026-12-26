@@ -522,9 +522,18 @@ progress::-moz-progress-bar {
   color: var(--red);
   letter-spacing: 2px;
 }
+.ticket h3 span {
+  white-space: nowrap;
+}
 .ticket h3 {
+  word-break: keep-all;
+  text-wrap: balance;
   font-size: 21px;
   margin: 6px 0;
+}
+#moments {
+  margin: 0 0 7px;
+  font-weight: 600;
 }
 .ticket p,
 #traces {
