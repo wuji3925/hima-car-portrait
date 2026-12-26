@@ -75,6 +75,7 @@
         </div>
         <p class="eyebrow">五界同行 <i></i> 12 / 12</p>
         <h2 id="printTitle">正在冲印你的旅行海报</h2>
+        <progress id="brush" hidden aria-label="肖像绘制进度"></progress>
         <p id="printNote" class="note" hidden></p>
         <div id="late" hidden>
           <button class="secondary" id="again">继续冲印</button>
@@ -85,6 +86,7 @@
         <div class="layout">
           <div class="photo">
             <div id="mount" aria-busy="false">
+              <img id="previousPrint" alt="" hidden>
               <img id="poster" alt="" hidden>
               <span id="develop" role="status">正在冲印你的旅行海报…</span>
               <button class="secondary" id="reloadPic" hidden>再冲印一次</button>
@@ -109,6 +111,7 @@
               <div id="traces"></div>
             </details>
             <div id="actions">
+              <button id="enlarge" class="secondary" hidden disabled aria-haspopup="dialog">查看大图</button>
               <a id="save" class="primary" aria-disabled="true"><svg><use href="#down"/></svg>保存海报</a>
               <button class="secondary" id="share" hidden>分享</button>
             </div>
@@ -141,21 +144,42 @@
     <div id="stops"></div>
     <button class="secondary wide" id="keepTrip">保留当前结果</button>
   </dialog>
+  <dialog id="largeView" aria-label="查看海报大图">
+    <div class="viewerBar">
+      <button type="button" id="shrink">查看全图</button>
+      <button type="button" id="closeView" autofocus>完成</button>
+    </div>
+    <div id="viewFrame" tabindex="0" aria-label="可滚动查看海报细节">
+      <img id="detail" alt="">
+    </div>
+  </dialog>
   <dialog id="studio" aria-labelledby="photoTitle">
     <form id="portrait">
+      <div class="rollHeader" id="rollHeader" hidden>
+        <span class="eyebrow"><svg aria-hidden="true"><use href="#spark"/></svg> 旅行照相馆</span>
+      </div>
       <h2 id="photoTitle">站进这张海报</h2>
       <p id="lookNote"></p>
-      <label id="pick"><svg id="cameraIcon" aria-hidden="true" hidden><use href="#camera"/></svg><input type="file" id="file" accept="image/jpeg,image/png,image/webp">
-        <img id="selfie" alt="自拍预览" hidden><span id="pickLabel">选择一张本人正面单人照</span></label>
+      <label id="pick">
+        <input type="file" id="file" accept="image/jpeg,image/png,image/webp" aria-labelledby="pickLabel" aria-describedby="lookNote">
+        <span class="drawingDemo" id="drawingDemo" hidden>
+          <span class="snapshot"><img id="examplePhoto" alt="虚构人物正面照">虚构自拍</span>
+          <svg viewBox="0 0 48 30" aria-hidden="true"><path d="M2 20 Q19 2 44 14 M33 3 L45 14 L31 20" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="snapshot"><img id="exampleDrawing" alt="同一张照片在本机生成的肖像">AI 画像</span>
+        </span>
+        <img id="selfie" alt="自拍预览" hidden>
+        <span class="chooseFile"><svg id="cameraIcon" aria-hidden="true" hidden><use href="#camera"/></svg><span id="pickLabel">选择一张本人正面单人照</span></span>
+      </label>
       <fieldset id="range" hidden>
-        <legend>人物款式</legend>
-        <div class="styleRow"><b aria-hidden="true">人物款式</b>
-        <label><input name="cut" type="radio" value="" checked><span>不限</span></label>
-        <label><input name="cut" type="radio" value="M"><span>男款</span></label>
-        <label><input name="cut" type="radio" value="F"><span>女款</span></label></div>
+        <legend>服装版型</legend>
+        <div class="styleRow">
+          <label><input name="cut" type="radio" value="M"><span>男款</span></label>
+          <label><input name="cut" type="radio" value="F"><span>女款</span></label>
+          <label><input name="cut" type="radio" value=""><span>都可以</span></label>
+        </div>
       </fieldset>
       <p class="small" id="policy">选图仅在本机预览。确认后，网页服务接收照片，裁切后交由项目私有 ComfyUI 绘图机生成卡通人物。网站在 30 分钟后清理裁切照，未完成的任务延至结束，作品保留 24 小时。绘图机会留存参考图用于调试。</p>
-      <label class="agree"><input id="agree" type="checkbox" required>我同意按上述说明使用我的照片</label>
+      <label class="agree" id="agreement"><input id="agree" type="checkbox" required>我同意按上述说明使用我的照片</label>
       <p id="warning" role="alert" hidden></p>
       <button class="primary" id="submit" disabled>确认上传并生成</button>
       <button type="button" id="cancel">返回我的海报</button>

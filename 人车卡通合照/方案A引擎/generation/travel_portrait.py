@@ -15,6 +15,7 @@ from PIL import Image
 
 import head_pipeline as hp
 
+from . import travel_paint
 from .contracts import GenerationRequest, RawGeneration
 from .providers.base import HeadGenerator
 
@@ -34,8 +35,16 @@ def prepare(photo: Image.Image, model: bytes) -> GenerationRequest:
     if min(width, height) < 110:
         raise ValueError("照片太小了，请选一张清晰的正面照")
     scale = min(1.0, 720 / max(width, height))
-    bgr = cv2.resize(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    detector = cv2.FaceDetectorYN.create("onnx", model, b"", bgr.shape[1::-1], 0.65, 0.30, 5000)
+    bgr = cv2.resize(
+        cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+        None,
+        fx=scale,
+        fy=scale,
+        interpolation=cv2.INTER_AREA,
+    )
+    detector = cv2.FaceDetectorYN.create(
+        "onnx", model, b"", bgr.shape[1::-1], 0.65, 0.30, 5000
+    )
     _, faces = detector.detect(bgr)
     if faces is not None and len(faces) > 1:
         raise ValueError("照片里有几张脸，请换一张只有你自己的照片")
@@ -44,9 +53,16 @@ def prepare(photo: Image.Image, model: bytes) -> GenerationRequest:
     x, y, w, h, lx, ly, rx, ry, nx, _ny, *_ = (faces[0] / scale).tolist()
     if w < 72 or w * h < width * height * 0.015:
         raise ValueError("人脸有些远，请选一张更近的半身照")
-    if w * h > width * height * 0.64 or min(x, y, width - x - w, height - y - h) < -w * 0.025:
+    if (
+        w * h > width * height * 0.64
+        or min(x, y, width - x - w, height - y - h) < -w * 0.025
+    ):
         raise ValueError("请换一张能看到完整脸部和头发的照片")
-    if not (0.50 <= w / h <= 1.65) or rx - lx < w * 0.22 or not lx - 0.05 * w <= nx <= rx + 0.05 * w:
+    if (
+        not (0.50 <= w / h <= 1.65)
+        or rx - lx < w * 0.22
+        or not lx - 0.05 * w <= nx <= rx + 0.05 * w
+    ):
         raise ValueError("试试双眼清晰、正对镜头的照片")
     # 以双眼为基准校正歪斜。保留耳侧、发顶和肩膀一小段，框外不使用镜像补脸。
     angle = math.degrees(math.atan2(ry - ly, rx - lx))
@@ -81,7 +97,7 @@ def prepare(photo: Image.Image, model: bytes) -> GenerationRequest:
     )
 
 
-def head_mask(logits, *, face_width, face_height, eye_distance):
+def head_mask(logits, *, face_width, face_height, eye_distance, rgb=None):
     # 前景保留头发、面部和靠近头部的饰品，排除躯干、衣物、背景与远处的手。
     y, x = np.ogrid[:SIZE, :SIZE]
     u, v = (x - SIZE * 0.5) / face_width, (y - SIZE * 0.495) / face_height
@@ -99,9 +115,36 @@ def head_mask(logits, *, face_width, face_height, eye_distance):
     if not 0.59 * SIZE < chin < 0.84 * SIZE:
         raise ValueError("请用一张能看见额头和下巴的单人照")
     head = face | (label == 1) | ((label == 5) & (v < 0.42) & (abs(u) < 1.05))
-    limit = chin + face_width * (0.015 + 0.40 * np.clip((abs(u) - 0.25) * 3, 0.0, 1.0))
+    # 长发向肩线收束，避免在下巴和颈侧留下一条水平切口。
+    # 尽量让分割出的自然卷曲决定发梢。只在画幅下缘、身体中线和外侧逐渐收束。
+    fringe = np.clip((abs(u) - 0.17) * 3.6, 0, 1)
+    fringe = fringe**2 * (3 - 2 * fringe)
+    tail = np.clip(0.57 - 1.48 * (abs(u) - 0.525) ** 2, -0.37, 0.58)
+    ends = 0.022 * np.cos(27 * u + 0.3) + 0.012 * np.sin(49 * u)
+    reach = np.minimum(
+        0.018 + fringe * tail,
+        (SIZE - chin - 8) / face_width - 0.22 * (abs(u) - 0.51) ** 2,
+    )
+    limit = chin + face_width * (reach + fringe * ends)
     head |= (label == 3) & (v < 0.47) & (abs(u) < 0.94)
+    # 胡须可能延伸到分割器的下颌线之外。保留中心的小段弧形轮廓。
+    limit = limit + face_width * (label == 1) * np.maximum(0, 0.085 - u**2)
     head &= y <= limit
+    # 画过的衣料有时会被认作一束头发。只在肩线附近，剔除与原衣物相连的异色边缘。
+    if rgb is not None and (head & (y > chin + 0.09 * face_width)).any():
+        locks = (label == 1) & (y < chin - 0.11 * face_height) & (abs(u) < 0.95)
+        if locks.sum() > face_width * 2:
+            chroma = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)[:, :, 1:].astype("float32")
+            base = np.median(chroma[locks], axis=0)
+            distance = np.linalg.norm(chroma - base, axis=2)
+            nearby = cv2.distanceTransform((label != 4).astype("uint8"), cv2.DIST_L2, 5)
+            spill = (
+                (distance > 12)
+                & (nearby < face_width * 0.22)
+                & (label == 1)
+                & (y > chin)
+            )
+            head &= ~spill
     # 优先保留穿过双眼中点的联通块，填回眼镜、瞳孔等小孔洞。
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     binary = cv2.morphologyEx(head.astype("uint8"), cv2.MORPH_CLOSE, kernel)
@@ -119,45 +162,13 @@ def head_mask(logits, *, face_width, face_height, eye_distance):
     return alpha, chin
 
 
-def illustrate(rgb, alpha, distance):
-    """保边平涂，加暖色轮廓光。按本人的双眼间距调整眼部和面颊，不借用模板五官。"""
-    toon = hp.cartoonize_npr(rgb, alpha, strength=1.30)
-    soft = cv2.bilateralFilter(rgb, 13, 48, 9)
-    base = cv2.addWeighted(soft, 0.62, toon, 0.38, 5)
-    color = base.astype("float32")
-    light = cv2.cvtColor(base, cv2.COLOR_RGB2GRAY).astype("float32")
-    height, width = light.shape
-    y, x = np.mgrid[:height, :width].astype("float32")
-    u, v = (x - SIZE * 0.50) / distance, (y - SIZE * 0.495) / distance
-    cheek = np.exp(-(((abs(u) - 0.68) / 0.37) ** 2 + ((v - 0.45) / 0.29) ** 2))
-    # 五官保留对比，浅色区域在正面受光，阴影向暖棕过渡。
-    lines = cv2.GaussianBlur(light, (0, 0), 2.1) - light
-    shadow = np.clip((lines - 1) / 27, 0, 1)
-    ambient = np.clip((225 - light) / 190, 0, 1)
-    rim = cv2.GaussianBlur(alpha, (0, 0), 6).astype("float32") / 255
-    edge = (1 - rim) * np.clip(0.4 - 0.54 * u - 0.33 * v, 0, 1)
-    color += (color - light[:, :, None]) * 0.13
-    color += ((light - 115) * 0.12 - shadow * 29 + 3)[:, :, None]
-    color += ambient[:, :, None] * np.array([11, 5, 2], dtype="float32")
-    color += cheek[:, :, None] * np.array([15, -4, -4], dtype="float32")
-    color += edge[:, :, None] * np.array([175, 122, 65], dtype="float32")
-    # 左右眼邻域使用同一平滑位移场，脸型、发际线和配饰随原照保留。
-    sx, sy = x.copy(), y.copy()
-    for eye in [-1, 1]:
-        dx, dy = u - eye * 0.5, v
-        bump = 0.28 * np.exp(-((dx / 0.39) ** 2 + (dy / 0.28) ** 2))
-        sx -= dx * distance * bump
-        sy -= dy * distance * bump * 1.12
-    painted = cv2.remap(np.clip(color, 0, 255).astype("uint8"), sx, sy, cv2.INTER_CUBIC)
-    painted[alpha < 3] = 0
-    return Image.fromarray(np.dstack([painted, alpha]))
-
-
 class TravelPortrait(HeadGenerator):
     """独立本机模式，保持生成契约。不会从全局配置自动切换至云供应商。"""
 
     def __init__(self, root):
-        super().__init__("travel-local", {"version": RECIPE})
+        super().__init__("travel-local", {"version": travel_paint.MODEL})
+        self.root = Path(root) / "paint"
+        self.local_painter = None
         from ai_edge_litert.interpreter import Interpreter
 
         blobs = {}
@@ -167,12 +178,18 @@ class TravelPortrait(HeadGenerator):
                 raise ValueError(f"自拍模型版本不符，请重新安装 {name}")
             blobs[name] = data
         self.detector = blobs["yunet.onnx"]
-        self.segmenter = Interpreter(model_content=blobs["selfie.tflite"], num_threads=2)
+        self.segmenter = Interpreter(
+            model_content=blobs["selfie.tflite"], num_threads=2
+        )
         self.segmenter.allocate_tensors()
         self.lock = threading.Lock()
 
+    def prepare_painter(self):
+        if self.local_painter is None:
+            self.local_painter = travel_paint.Painter(self.root)
+
     def available(self):
-        return True
+        return self.local_painter is not None
 
     def request(self, raw):
         return prepare(hp.decode_photo(raw, max_pixels=10_000_000), self.detector)
@@ -185,24 +202,40 @@ class TravelPortrait(HeadGenerator):
         runner = self.segmenter
         with self.lock:
             runner.set_tensor(
-                runner.get_input_details()[0]["index"], (small.astype("float32") / 127.5 - 1)[None, ...]
+                runner.get_input_details()[0]["index"],
+                (small.astype("float32") / 127.5 - 1)[None, ...],
             )
             runner.invoke()
             return runner.get_tensor(runner.get_output_details()[0]["index"])[0]
 
-    def isolate(self, req, *, paint):
+    def isolate(self, req):
         rgb = np.asarray(Image.open(io.BytesIO(req.photo_bytes)).convert("RGB"))
         logits = self.segment(rgb)
-        alpha, chin = head_mask(logits, **req.metadata)
-        if paint:
-            image = illustrate(rgb, alpha, req.metadata["eye_distance"])
-        else:
-            image = Image.fromarray(np.dstack([rgb, alpha]))
-        return image, {"chin": chin, "eyes": [SIZE // 2, round(SIZE * 0.495)]}
+        alpha, chin = head_mask(logits, rgb=rgb, **req.metadata)
+        image = Image.fromarray(np.dstack([rgb, alpha]))
+        return image, {
+            "chin": chin,
+            "eyes": [SIZE // 2, round(SIZE * 0.495)],
+            "distance": round(req.metadata["eye_distance"], 2),
+        }
 
-    def generate(self, req):
+    def generate(self, req, *, progress=None):
         started = time.monotonic()
-        image, anchors = self.isolate(req, paint=True)
+        self.prepare_painter()
+        rgb = np.asarray(Image.open(io.BytesIO(req.photo_bytes)).convert("RGB"))
+        scores = cv2.resize(self.segment(rgb), (SIZE, SIZE))
+        head_mask(scores, **req.metadata)
+        draft = travel_paint.layout(
+            rgb, scores.argmax(axis=2), req.metadata["eye_distance"]
+        )
+        painted = self.local_painter.paint(draft, progress=progress)
+        # 仅分离实际回图。模型未画好或没能检测到人脸时，绝不以原照、滤镜或模板脸代替。
+        aligned = prepare(painted, self.detector)
+        image, anchors = self.isolate(aligned)
         return RawGeneration(
-            image, self.name, RECIPE, int((time.monotonic() - started) * 1000), parameters=anchors
+            image,
+            self.name,
+            self.version,
+            int((time.monotonic() - started) * 1000),
+            parameters=anchors,
         )

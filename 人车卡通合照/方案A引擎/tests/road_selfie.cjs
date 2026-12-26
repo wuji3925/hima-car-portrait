@@ -1,19 +1,18 @@
 // 只允许本机绘制。用现有虚构人物作为测试输入，绝不向外部站点提交照片。
 const { chromium, webkit } = require("playwright");
 const assert = require("node:assert/strict");
-const { execFileSync } = require("node:child_process");
+const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const match = require("../app/road/match.js");
-const url = "http://127.0.0.1:8876/road";
+const port = Number(process.env.HIMA_ROAD_PORT || "8886");
+assert(Number.isInteger(port) && port > 0 && port < 65536);
+const url = `http://127.0.0.1:${port}/road`;
 const root = url + "/portraits";
-const sample = execFileSync(
-  process.env.PYTHON || "python",
-  [
-    "-c",
-    "import sys; sys.path.insert(0,'tests'); from test_road_portrait import fixture; sys.stdout.buffer.write(fixture())",
-  ],
-  { cwd: path.join(__dirname, "..") },
+const sample = readFileSync(
+  path.join(__dirname, "../app/road/examples/original.webp"),
 );
+const pace = Number(process.env.HIMA_ROAD_ANSWER_MS || 0);
+assert(Number.isFinite(pace) && pace >= 0 && pace <= 6000);
 
 const measure = process.argv.includes("--measure");
 
@@ -35,6 +34,7 @@ async function test(engine, mode = "no-preference") {
   const error = [];
   const tickets = [];
   let phase = measure ? "ready" : "waiting",
+    displayed = 0,
     posters = 0,
     samples = 0,
     thumbs = 0,
@@ -42,6 +42,14 @@ async function test(engine, mode = "no-preference") {
     deletions = 0;
   const refresh = !measure && engine === webkit;
   const receipt = Promise.withResolvers();
+  page.on("response", (reply) => {
+    if (
+      reply.url().startsWith(root) &&
+      reply.url().endsWith(".png") &&
+      reply.status() === 200
+    )
+      displayed++;
+  });
   page.on("pageerror", (e) => error.push(e.name));
   await page.route(/^https?:/, async (route) => {
     const req = route.request(),
@@ -49,6 +57,10 @@ async function test(engine, mode = "no-preference") {
     if (!address.startsWith(url)) {
       error.push("external");
       return route.abort();
+    }
+    if (address === url + "/preload") {
+      assert.equal(req.method(), "POST");
+      assert.deepEqual(req.postDataJSON(), {});
     }
     if (address.includes("/issue/") && address.endsWith(".png")) samples++;
     if (address.startsWith(root)) {
@@ -78,10 +90,10 @@ async function test(engine, mode = "no-preference") {
       if (address.endsWith(".webp")) thumbs++;
       if (address.endsWith(".png")) {
         posters++;
-        if (phase === "waiting")
+        if (phase === "waiting" || phase === "changing")
           return route.fulfill({
             status: 202,
-            json: { stage: "painting", seconds_left: 1200 },
+            json: { stage: "painting", steps: [3, 10], seconds_left: 1200 },
           });
         if (phase === "offline") return route.abort();
         if (phase === "failed")
@@ -96,7 +108,9 @@ async function test(engine, mode = "no-preference") {
       .filter({ hasText: String(i + 1).padStart(2, "0") })
       .waitFor();
   const card = async () => {
-    await page.locator("#result:not([hidden]) #poster:not([hidden])").waitFor();
+    await page
+      .locator("#result:not([hidden]) #poster:not([hidden])")
+      .waitFor({ timeout: 60000 });
     const info = await $("poster").evaluate(async (img) => {
       await img.decode();
       return [
@@ -113,11 +127,18 @@ async function test(engine, mode = "no-preference") {
   };
   async function submit() {
     await $("file").setInputFiles({
-      name: "虚构人物.jpg",
-      mimeType: "image/jpeg",
+      name: "虚构人物.webp",
+      mimeType: "image/webp",
       buffer: sample,
     });
     await $("selfie").waitFor();
+    assert(await $("drawingDemo").isHidden());
+    if (!requests) {
+      assert.equal(await $("range input:checked").count(), 0);
+      await $("agree").tap();
+      assert(await $("submit").isDisabled());
+      await $("agree").tap();
+    }
     await $('range input[value="F"]').tap();
     assert(await $("submit").isDisabled());
     assert.equal(requests, tickets.length);
@@ -167,10 +188,14 @@ async function test(engine, mode = "no-preference") {
       "travel-local",
       "仅允许 --road-selfie 本机模式",
     );
+    assert.equal(book.selfie.drawing, "3d-cartoon-vision-softedge-v1");
     const p = book.profiles.r27;
     const answers = [...p.signals.slice(0, 10), p.tones[0], "c"];
     const selected = match(book, answers, "F");
     await $("upload").tap();
+    await $("drawingDemo").waitFor();
+    assert(await $("range").isHidden());
+    assert(await $("submit").isHidden());
     await $("cancel").tap();
     assert.equal(requests, 0);
     await $("upload").tap();
@@ -198,6 +223,7 @@ async function test(engine, mode = "no-preference") {
       }
       assert.equal(posters + thumbs + samples, 0);
       assert(await $("result").isHidden());
+      if (pace && measure) await page.waitForTimeout(pace);
       await $("options button").nth("abc".indexOf(answers[i])).tap();
     }
     if (measure) {
@@ -205,13 +231,16 @@ async function test(engine, mode = "no-preference") {
       await page.waitForFunction(() => window.timings.poster);
       const t = await page.evaluate(() => window.timings);
       assert.equal(requests, 1);
-      assert.equal(posters, 1);
+      assert.equal(displayed, 1);
       assert.deepEqual(error, []);
       console.log(
         engine.name(),
         mode,
         "确认至首题",
         Math.round(t.first - t.submit),
+        "ms",
+        "答题用时",
+        Math.round(t.last - t.first),
         "ms",
         "末题至海报",
         Math.round(t.poster - t.last),
@@ -220,6 +249,7 @@ async function test(engine, mode = "no-preference") {
       return;
     }
     await $("printNote").waitFor();
+    await page.locator("#brush[value='3'][max='10']").waitFor();
     assert.equal(requests, 1);
     assert(posters > 0);
     assert(await $("result").isHidden());
@@ -231,6 +261,7 @@ async function test(engine, mode = "no-preference") {
     phase = "ready";
     await $("again").tap();
     const original = await card();
+    assert(await $("brush").isHidden());
     assert.equal((await round()).selected, selected.look);
     assert.equal(await $("name").textContent(), p.title);
     await page.waitForFunction(() =>
@@ -241,6 +272,27 @@ async function test(engine, mode = "no-preference") {
           img.naturalWidth > 0,
       ),
     );
+    await $("poster").tap();
+    await $("largeView").waitFor();
+    await $("detail").evaluate((img) => img.decode());
+    assert.equal(await $("detail").getAttribute("src"), original);
+    assert(
+      await $("viewFrame").evaluate(
+        (el) => el.scrollWidth > el.clientWidth && el.scrollLeft > 0,
+      ),
+    );
+    await $("shrink").tap();
+    assert(
+      await $("viewFrame").evaluate((el) => el.scrollWidth === el.clientWidth),
+    );
+    await $("closeView").tap();
+    assert.equal(await $("detail").getAttribute("src"), null);
+    await $("enlarge").tap();
+    await $("largeView").waitFor();
+    await page.keyboard.press("Escape");
+    await $("largeView").waitFor({ state: "hidden" });
+    assert.equal(await $("detail").getAttribute("src"), null);
+    assert.equal(requests, 1);
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       $("save").tap(),
@@ -248,8 +300,17 @@ async function test(engine, mode = "no-preference") {
     assert(download.suggestedFilename().endsWith(".png"));
     assert.equal(await download.failure(), null);
     await download.delete();
+    phase = "changing";
     await $("locations button").last().tap();
+    await $("previousPrint").waitFor();
+    assert.equal(await $("previousPrint").getAttribute("src"), original);
+    assert(await $("enlarge").isDisabled());
+    assert.equal(await $("save").getAttribute("href"), null);
+    assert.equal(await $("mount").getAttribute("aria-busy"), "true");
+    phase = "ready";
     await card();
+    assert.equal(await $("previousPrint").getAttribute("src"), null);
+    assert.equal(await $("mount").getAttribute("aria-busy"), "false");
     await $("looks button:not([aria-pressed=true])").last().tap();
     await card();
     assert.deepEqual((await round()).answers, answers);
@@ -288,6 +349,7 @@ async function test(engine, mode = "no-preference") {
       assert(!(await round()).ticket);
       assert.equal(await $("looks img").count(), 0);
       assert.equal(await $("poster").getAttribute("src"), null);
+      assert.equal(await $("previousPrint").getAttribute("src"), null);
     } else {
       phase = "failed";
       await $("swapPhoto").tap();

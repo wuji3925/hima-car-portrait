@@ -1,0 +1,80 @@
+{
+  "cartoon": {
+    "repo": "Yntec/3DCartoonVision",
+    "revision": "bedb8b596e40951367f0dc8a264b9e56ce8f25fe",
+    "files": {
+      "3dCartoonVision_v10.safetensors": {
+        "bytes": 2132626266,
+        "sha256": "656abf98724003ff187a9b37cefe22c7a240a7fd239cdc13b7b0fee8b391cb87"
+      }
+    }
+  },
+  "edge": {
+    "repo": "lllyasviel/control_v11p_sd15_softedge",
+    "revision": "b5bcad0c48e9b12f091968cf5eadbb89402d6bc9",
+    "files": {
+      "config.json": {
+        "bytes": 999,
+        "sha256": "f96581e636aac0fa99661266c0f61434c70596645bf81e3fc3804379e1984b5c"
+      },
+      "diffusion_pytorch_model.fp16.safetensors": {
+        "bytes": 722598642,
+        "sha256": "8d85c42195534f6cb2c8c194630446d5fee754b0cfd1aef46c900bd6c38974b3"
+      }
+    }
+  },
+  "base": {
+    "repo": "Lykon/dreamshaper-8",
+    "revision": "a7e52b98680b1ba8ff7bce97c7f9f2e2e5337917",
+    "files": {
+      "feature_extractor/preprocessor_config.json": {
+        "bytes": 520,
+        "sha256": "6f638fb9401a6d6296feff533ee7efe657b787c49f954f82f5906b36ef2a1b1f"
+      },
+      "model_index.json": {
+        "bytes": 642,
+        "sha256": "fcee0918cf5816238f4fd35ce1bdc329616b6213ada6dbf5a22953c71390aa35"
+      },
+      "safety_checker/config.json": {
+        "bytes": 796,
+        "sha256": "55ce0f16fe75a93e1da5873db2e9acee88a6e2982891cf118490a684cdfae408"
+      },
+      "safety_checker/model.fp16.safetensors": {
+        "bytes": 608016280,
+        "sha256": "57ecdfa243b170f9b4cb3eefaf0f64552ef78fc0bf0eb1c5b9675308447184f6"
+      },
+      "scheduler/scheduler_config.json": {
+        "bytes": 614,
+        "sha256": "725c528a8f6f91d3e11a543718f1066b6d1682a147483c1a4a4aecf67fd9c824"
+      },
+      "text_encoder/config.json": {
+        "bytes": 724,
+        "sha256": "52e29b35e93261515dc07bf248ec8398a729e54f1886e946f8c095ede26be29b"
+      },
+      "tokenizer/merges.txt": {
+        "bytes": 524619,
+        "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"
+      },
+      "tokenizer/special_tokens_map.json": {
+        "bytes": 472,
+        "sha256": "c4864a9376a8401918425bed71fc14fc0e81f9b59ec45c1cf96cccb2df508eac"
+      },
+      "tokenizer/tokenizer_config.json": {
+        "bytes": 737,
+        "sha256": "19d7b034cb0cc3ce9766c2231373ab8aa8991fc72e2c8f76558bfaae3de0d563"
+      },
+      "tokenizer/vocab.json": {
+        "bytes": 1059962,
+        "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"
+      },
+      "unet/config.json": {
+        "bytes": 1868,
+        "sha256": "8125830747f921e26e263e394b8954482cf3b4b4f1beb154704ee3cc57042be8"
+      },
+      "vae/config.json": {
+        "bytes": 756,
+        "sha256": "ac5ee038bf165a245be9259ff14753de0d77d0fe2ee3ac39364c589d44410f48"
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
-"""在当前电脑打开旅行人格自拍版。仅启用本机绘制，不读取旧试用参数。"""
+"""在当前电脑打开旅行人格绘图版。仅启用本机绘制，不读取旧试用参数。"""
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -22,7 +23,12 @@ def local_studio(port, *, starting=False):
         result = client.getresponse()
         if result.status == 200:
             book = json.loads(result.read(1_000_000))
-            if book.get("album") and book.get("selfie", {}).get("provider") == "travel-local":
+            studio = book.get("selfie", {})
+            if (
+                book.get("album")
+                and studio.get("provider") == "travel-local"
+                and studio.get("drawing") == "3d-cartoon-vision-softedge-v1"
+            ):
                 return True
     except ConnectionRefusedError:
         return False
@@ -33,13 +39,15 @@ def local_studio(port, *, starting=False):
         pass
     finally:
         client.close()
-    raise SystemExit("当前端口运行了其他服务，请先关闭原服务再试。")
+    raise SystemExit("当前端口有其他版本或服务，请使用 --port 指定空闲端口。")
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--no-browser", action="store_true", help="只启动服务，不打开浏览器")
-    parser.add_argument("--port", type=int, default=8876)
+    parser.add_argument(
+        "--no-browser", action="store_true", help="只启动服务，不打开浏览器"
+    )
+    parser.add_argument("--port", type=int, default=8886)
     args = parser.parse_args()
     address = f"http://{HOST}:{args.port}/road"
     process = None
@@ -59,8 +67,14 @@ def main():
                     str(MODELS),
                 ],
                 cwd=ENGINE,
+                env={
+                    **os.environ,
+                    "HF_HUB_OFFLINE": "1",
+                    "HF_HUB_DISABLE_TELEMETRY": "1",
+                    "HF_HUB_DISABLE_IMPLICIT_TOKEN": "1",
+                },
             )
-            for _ in range(200):
+            for _ in range(400):
                 if process.poll() is not None:
                     raise SystemExit("照相馆启动失败，请核对本机模型和依赖。")
                 if local_studio(args.port, starting=True):
@@ -68,7 +82,7 @@ def main():
                 time.sleep(0.15)
             else:
                 raise SystemExit("启动超时，请稍后重试。")
-        print("旅行人格自拍版", address, flush=True)
+        print("旅行人格绘图版", address, flush=True)
         if not args.no_browser:
             webbrowser.open(address)
         if process:

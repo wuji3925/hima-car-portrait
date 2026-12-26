@@ -917,12 +917,12 @@ dialog .primary {
   .sheet:has(#result:not([hidden])) main {
     padding-top: 18px;
   }
-  #result:has(#poster[hidden]) #name {
+  #result:has(#poster[hidden]):has(#previousPrint[hidden]) #name {
     display: block;
     text-align: center;
     font-size: 32px;
   }
-  #result:has(#poster[hidden]) #issued {
+  #result:has(#poster[hidden]):has(#previousPrint[hidden]) #issued {
     display: none;
   }
   #actions {
@@ -1181,80 +1181,165 @@ dialog .primary {
   margin-top: 0;
 }
 .has-studio #studio {
-  width: min(432px, 92%);
-  border-radius: 12px;
-  background: var(--cream);
-  box-shadow: 0 10px 40px #122f3650;
-  padding: 26px 26px 10px;
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(19px, 5vw, 32px);
+  border-radius: 22px;
+  background: linear-gradient(150deg, #fffdf5 45%, #fcf1db);
+  box-shadow: 0 18px 60px #10232154;
+  overscroll-behavior: contain;
+}
+.has-studio #studio::backdrop {
+  background: #102725a1;
+  backdrop-filter: blur(5px);
+}
+.has-studio #studio .eyebrow {
+  margin: 0 0 5px;
+  font-size: 12px;
+  gap: 7px;
+  letter-spacing: 1.8px;
+  justify-content: flex-start;
 }
 .has-studio #studio h2 {
-  font-size: 27px;
+  font-size: clamp(25px, 6.5vw, 31px);
+  margin: 0;
+  line-height: 1.38;
 }
 .has-studio #lookNote {
-  font-size: 15px;
-  margin: 4px 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  margin: 6px 0 0;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.has-studio #cancel {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  width: 44px;
+  font: 500 26px/1 var(--latin);
+  text-decoration: none;
+  color: var(--ink);
 }
 .has-studio #pick {
+  border: 0;
+  gap: 0;
+  padding: 0;
+  margin-top: 20px;
+  outline: none;
+}
+.has-studio #file {
+  height: 100%;
+  margin: 0;
+  z-index: 2;
+}
+.has-studio #pick:has(input:focus-visible) .chooseFile {
+  outline: 2px solid #167c9b;
+  outline-offset: 4px;
+}
+.drawingDemo {
   position: relative;
-  min-height: 134px;
-  border-radius: 8px;
-  border: 1.5px dashed #91a19a;
-  background: var(--paper);
-  padding: 14px 8px;
-  align-content: center;
-  gap: 10px;
-  font-size: 15px;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+  margin: 6px 0 29px;
+}
+.drawingDemo svg {
+  width: 13%;
+  color: var(--orange);
+}
+.snapshot {
+  display: grid;
+  text-align: center;
+  padding: 6px 6px 0;
+  width: 37%;
+  background: white;
+  box-shadow:
+    0 2px 4px #73563517,
+    0 7px 18px #66411419;
+  font:
+    600 12px/28px var(--latin),
+    sans-serif;
+  letter-spacing: 1px;
+  transform: rotate(-5deg);
+}
+.snapshot:last-child {
+  transform: rotate(4deg);
+}
+.snapshot img {
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #eee4cc;
+}
+.has-studio .chooseFile {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  align-items: center;
+  min-height: 52px;
+  width: 100%;
+  color: white;
+  background: var(--orange);
+  border-radius: 40px;
+  box-shadow: 0 3px #a53816;
   font-weight: 650;
+  font-size: 17px;
 }
-#cameraIcon {
-  width: 54px;
-  height: 54px;
-  padding: 12px;
-  color: var(--red);
-  background: #fbe4c8;
-  border-radius: 50%;
-}
-#pick:has(#selfie:not([hidden])) #cameraIcon {
-  display: none;
+.has-studio #cameraIcon {
+  width: 20px;
+  height: 20px;
 }
 .has-studio #selfie {
-  max-height: clamp(94px, 21dvh, 185px);
-  filter: drop-shadow(0 2px 3px #2520122a);
+  width: auto;
+  max-width: 100%;
+  height: clamp(112px, 24dvh, 210px);
+  background: white;
+  border: 6px solid white;
+  box-shadow:
+    0 2px 4px #73563517,
+    0 6px 18px #66411424;
+  object-fit: contain;
 }
-.has-studio #portrait #pickLabel {
-  font-size: 15px;
+.has-studio #portrait.selected #pick {
+  background: #f2ead6;
+  border-radius: 14px;
+  padding: 15px 12px 2px;
+  margin: 16px 0 0;
+}
+.has-studio .selected .chooseFile {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+}
+.has-studio .selected #cameraIcon {
+  width: 17px;
+  height: 17px;
 }
 #range {
-  position: relative;
   border: 0;
-  margin: 16px 0 0;
   padding: 0;
-  align-items: center;
-  gap: 6px;
+  margin: 16px 0 0;
   min-width: 0;
 }
 #range legend {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
+  font-size: 14px;
+  font-weight: 650;
+  margin: 0 0 6px;
+  padding: 0;
 }
 .styleRow {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.styleRow b {
-  font-size: 14px;
-  margin-right: auto;
-  padding: 0;
-  font-weight: 600;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
 }
 #range label {
   position: relative;
-  flex-basis: 21%;
-  min-width: 18%;
 }
 #range input {
   opacity: 0;
@@ -1267,10 +1352,12 @@ dialog .primary {
 }
 #range span {
   display: block;
+  color: var(--ink);
   text-align: center;
   line-height: 42px;
-  font-size: 14px;
-  border-radius: 28px;
+  background: var(--cream);
+  font-size: 15px;
+  border-radius: 9px;
   border: 1px solid var(--hair);
 }
 #range input:checked + span {
@@ -1283,24 +1370,61 @@ dialog .primary {
 }
 .has-studio #policy {
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.6;
+  margin: 17px 0 0;
 }
 .has-studio .agree {
-  min-height: 42px;
-  margin: -6px 0 0;
+  min-height: 44px;
+  margin: 1px 0 0;
   font-size: 14px;
-  cursor: pointer;
 }
 .has-studio .agree input {
   margin: 0;
   flex: none;
 }
 .has-studio #submit {
-  margin-top: 12px;
+  margin-top: 8px;
+  min-height: 52px;
+  font-size: 17px;
 }
 .has-studio #warning {
   padding: 0;
   font-size: 14px;
+  margin-bottom: 0;
+}
+@media (max-height: 710px), (max-width: 350px) {
+  .has-studio #studio {
+    padding: 17px;
+    border-radius: 16px;
+  }
+  .has-studio .selected #rollHeader {
+    display: none;
+  }
+  .has-studio #lookNote,
+  .has-studio .agree {
+    font-size: 13px;
+  }
+  .has-studio #selfie {
+    height: clamp(82px, 18dvh, 144px);
+  }
+  .has-studio #portrait.selected #pick {
+    margin-top: 10px;
+    padding-top: 9px;
+  }
+  .has-studio #policy {
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  .has-studio #submit {
+    margin-top: 1px;
+    min-height: 46px;
+  }
+  #range {
+    margin-top: 10px;
+  }
+  .has-studio #studio h2 {
+    font-size: 23px;
+  }
 }
 .has-studio #result .links {
   gap: 20px;
@@ -1328,6 +1452,11 @@ dialog .primary {
 #late .links {
   gap: 24px;
 }
+#brush {
+  display: block;
+  width: min(218px, 68%);
+  margin: 20px auto;
+}
 #printNote {
   text-wrap: pretty;
   max-width: 355px;
@@ -1348,45 +1477,104 @@ dialog .primary {
     font-size: 14px;
   }
 }
-@media (max-width: 400px), (max-height: 720px) {
-  .has-studio #studio {
-    padding: 18px 18px 6px;
-    max-height: 95dvh;
+.personal #poster {
+  cursor: zoom-in;
+}
+.personal #mount {
+  scroll-margin-top: 14px;
+}
+.personal #enlarge {
+  font-size: 16px;
+  padding-inline: 17px;
+}
+@media (max-width: 850px) {
+  .personal #result .summary {
+    display: flex;
+    flex-direction: column;
   }
-  .has-studio #lookNote {
-    font-size: 13px;
-    margin-bottom: 10px;
+  .personal #actions {
+    order: -2;
+    margin-top: 18px;
   }
-  .has-studio #studio h2 {
-    font-size: 23px;
+  .personal #tip {
+    order: -1;
+    margin: 12px 0 0;
   }
-  .has-studio #pick {
-    min-height: 106px;
-    padding: 10px 4px;
-    gap: 6px;
-  }
-  .has-studio #selfie {
-    max-height: 105px;
-  }
-  .has-studio #policy {
-    font-size: 12px;
-    margin: 12px 0 10px;
-  }
-  .has-studio #submit {
-    margin-top: 6px;
+  .personal #actions > * {
     min-height: 48px;
-  }
-  .has-studio #range {
-    margin-top: 10px;
-  }
-  .has-studio #range span {
-    font-size: 13px;
-  }
-  .has-studio .agree {
-    font-size: 13px;
+    font-size: 16px;
+    padding-inline: 12px;
   }
 }
-
+#largeView {
+  background: #142b2e;
+  width: min(100vw, 1320px);
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+}
+#largeView[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+#largeView::backdrop {
+  background: #142b2eec;
+}
+html:has(#largeView[open]) {
+  overflow: hidden;
+}
+.viewerBar {
+  display: flex;
+  justify-content: space-between;
+  padding: max(env(safe-area-inset-top), 4px) 10px 4px;
+  color: white;
+}
+.viewerBar button {
+  min-height: 46px;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+#viewFrame {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#detail {
+  width: clamp(min(950px, 234vw), 100%, 1320px);
+  aspect-ratio: 4 / 5;
+}
+#viewFrame.fit #detail {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#darkroom.waiting .envelope {
+  animation: developing 2.4s ease-in-out infinite;
+}
+@keyframes developing {
+  50% {
+    transform: translateY(-7px) rotate(-3deg);
+  }
+}
+.personal #previousPrint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.personal #previousPrint:not([hidden]) ~ #develop {
+  position: relative;
+  margin-top: auto;
+  padding: 10px 18px;
+  font-size: 14px;
+  border-radius: 30px;
+  color: white;
+  background: #173738ed;
+  box-shadow: 0 2px 12px #10242140;
+}
 .personal .letter {
   animation-duration: 0.41s;
 }
@@ -1408,8 +1596,5 @@ dialog .primary {
   }
   .has-studio #home figcaption {
     gap: 5px;
-  }
-  .has-studio #range label {
-    flex-basis: 20%;
   }
 }

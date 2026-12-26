@@ -16,7 +16,7 @@ import cv2
 
 import labeling
 from generation.contracts import GenerationRequest
-from lookbook import personal
+from lookbook import personal, retouch
 
 from . import RENDERS, album, local_review
 
@@ -41,21 +41,35 @@ class Ticket:
     expires: float
     crop: GenerationRequest | None
     stage: str = "queued"
+    steps: tuple[int, int] | None = None
     cast: personal.Cast | None = None
     error: str = ""
     finished: Event = field(default_factory=Event)
+    pending: list[str] = field(default_factory=list)
+    focus: str = ""
+    waiting: dict[str, Event] = field(default_factory=dict)
+
+    def wake(self):
+        self.finished.set()
+        for event in self.waiting.values():
+            event.set()
+        self.waiting.clear()
+        self.pending.clear()
 
     def discard(self):
         self.stage = "deleted"
-        self.crop = self.cast = None
+        self.crop = self.cast = self.steps = None
         self.fingerprint = b""
-        self.finished.set()
+        self.wake()
 
     def result(self, key):
         return {
             "id": key,
             "stage": self.stage,
             "error": self.error,
+            **(
+                {"steps": self.steps} if self.stage == "painting" and self.steps else {}
+            ),
             "seconds_left": max(0, int(self.expires - time.monotonic())),
         }
 
@@ -68,16 +82,41 @@ class Studio:
         self.book = album.studio(manifest["generated_at"])
         self.masks = personal.skin_masks(self.book, provider.segment)
         self.provider = provider
-        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="travel-portrait")
+        self.pool = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="travel-portrait"
+        )
         self.lock = RLock()
         self.decoding = BoundedSemaphore(2)
         self.tickets = {}
+        self.warming = None
+
+    def warm(self):
+        painter = getattr(self.provider, "local_painter", None)
+        if painter is None:
+            raise Failure(404, "当前入口不使用本机绘图")
+
+        def load():
+            try:
+                painter.warm()
+            except Exception as exc:  # noqa: BLE001 - 选照前的预载失败不阻断答题，上传仍会检查模型
+                LOG.warning("本机模型未能提前载入 (%s)", type(exc).__name__)
+
+        with self.lock:
+            if any(
+                t.stage in ("queued", "painting", "finishing")
+                for t in self.tickets.values()
+            ):
+                return
+            if self.warming is None or self.warming.done():
+                self.warming = self.pool.submit(load)
 
     def config(self):
         return {
             "consent": f"{album.ALBUM['version']}-{self.provider.version}",
             "minutes": TTL // 60,
             "provider": self.provider.name,
+            "drawing": self.provider.version,
+            "preload": getattr(self.provider, "local_painter", None) is not None,
         }
 
     def sweep(self):
@@ -90,7 +129,11 @@ class Studio:
 
     def _get(self, slot):
         ticket = self.tickets.get(slot)
-        if not ticket or ticket.expires <= time.monotonic() or ticket.stage == "deleted":
+        if (
+            not ticket
+            or ticket.expires <= time.monotonic()
+            or ticket.stage == "deleted"
+        ):
             raise Failure(404, "人物已清除或不属于当前浏览器，重新选照片即可保留答卷")
         return ticket
 
@@ -160,8 +203,12 @@ class Studio:
             try:
                 self.provider.reserve(slot[1], req)
             except ValueError:
-                raise Failure(429, "这次试用额度不可用，请保留答卷或使用示例人物") from None
-            ticket = self.tickets[slot] = Ticket(fingerprint, time.monotonic() + TTL, req)
+                raise Failure(
+                    429, "这次试用额度不可用，请保留答卷或使用示例人物"
+                ) from None
+            ticket = self.tickets[slot] = Ticket(
+                fingerprint, time.monotonic() + TTL, req
+            )
             self.pool.submit(self._draw, slot, ticket)
             return ticket.result(slot[1])
 
@@ -176,8 +223,18 @@ class Studio:
                 return
             req, ticket.crop = ticket.crop, None
             ticket.stage = "painting"
+
+        def progress(done, total):
+            with self.lock:
+                if ticket.stage != "painting" or ticket.expires <= time.monotonic():
+                    raise InterruptedError("人物已清除")
+                ticket.steps = int(done), int(total)
+
         try:
-            head = self.provider.generate(req)
+            if getattr(self.provider, "local_painter", None) is not None:
+                head = self.provider.generate(req, progress=progress)
+            else:
+                head = self.provider.generate(req)
             del req
             with self.lock:
                 if ticket.stage == "deleted":
@@ -185,6 +242,9 @@ class Studio:
             cast = personal.dress(self.book, head, self.masks)
             error = ""
         except Exception as exc:  # noqa: BLE001 - 后台任务必须终结并唤醒所有等待中的页面
+            with self.lock:
+                if ticket.stage == "deleted":
+                    return
             LOG.warning("自拍绘制中断 (%s)", type(exc).__name__)
             cast = None
             error = "这张照片没能画好。换张照片继续，答过的题都会保留。"
@@ -196,9 +256,53 @@ class Studio:
                 and ticket.expires > time.monotonic()
             ):
                 ticket.cast = cast
-                ticket.stage = "ready" if cast else "failed"
                 ticket.error = error
-            ticket.finished.set()
+                if cast and getattr(self.provider, "local_painter", None) is not None:
+                    ticket.stage = "finishing"
+                    ticket.pending = list(cast.layers)
+                    self.pool.submit(self._finish_one, slot, ticket)
+                    return
+                ticket.stage = "ready" if cast else "failed"
+            ticket.wake()
+
+    def _finish_one(self, slot, ticket):
+        # 一次只排一张。每次重看交卷时请求的造型，新上传和删除无需等十二套都完成。
+        with self.lock:
+            if not self._active(slot, ticket):
+                return
+            key = ticket.focus if ticket.focus in ticket.pending else ticket.pending[0]
+            source = ticket.cast.layers[key]
+        try:
+            layer = retouch.finish(
+                self.book, key, source, self.provider.local_painter.finish
+            )
+        except Exception as exc:  # noqa: BLE001 - 第一遍已经过模型绘制和单脸校验
+            LOG.warning("造型光影调整未完成，保留首遍绘图 (%s)", type(exc).__name__)
+            layer = source
+        with self.lock:
+            if not self._active(slot, ticket):
+                return
+            # 已可下载的图层不再修改。换场景或切回同一动作使用同一张人物图。
+            ticket.cast.layers[key] = layer
+            ticket.pending.remove(key)
+            event = ticket.waiting.pop(key, None)
+            if event:
+                event.set()
+            if ticket.pending:
+                self.pool.submit(self._finish_one, slot, ticket)
+            else:
+                ticket.stage = "ready"
+                ticket.wake()
+
+    def _active(self, slot, ticket):
+        if (
+            self.tickets.get(slot) is ticket
+            and ticket.stage == "finishing"
+            and ticket.expires > time.monotonic()
+        ):
+            return True
+        ticket.discard()
+        return False
 
     def thumbnail(self, slot, look):
         with self.lock:
@@ -217,14 +321,21 @@ class Studio:
     def poster(self, slot, key):
         if key not in album.CHOICES:
             raise Failure(404, "没有这套海报")
+        look = album.CHOICES[key][2]
         with self.lock:
             pending = self._get(slot)
-        pending.finished.wait(1)
+            if pending.stage in ("queued", "painting") or look in pending.pending:
+                pending.focus = look
+                event = pending.waiting.setdefault(look, Event())
+            else:
+                event = None
+        if event:
+            event.wait(1)
         with self.lock:
             current = self._get(slot)
             if current.stage == "failed":
                 raise Failure(422, current.error)
-            if not current.cast:
+            if not current.cast or look in current.pending:
                 return None
             cast = current.cast
         # 只允许既有的 194 个编号，绝不把自拍成片放进公共 issue_card 缓存。
@@ -243,6 +354,11 @@ def dispatch(handler, path, data=None):
     if not service or not local_review(handler):
         return handler.json(404, {"error": "当前入口不提供自拍服务"})
     try:
+        if data is not None and path == "/road/preload":
+            if data:
+                raise Failure(422, "提前加载仅接收空请求")
+            service.warm()
+            return handler.json(202, {"accepted": True})
         if data is not None and path == "/road/portraits":
             return handler.json(202, service.accept(handler.session, data))
         match = PATH.fullmatch(path)

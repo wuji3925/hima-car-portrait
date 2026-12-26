@@ -160,6 +160,8 @@ def serve(handler, path, manifest, enabled):
         files.update({"guide": ("gallery.html", "text/html"), "gallery.css": ("gallery.css", "text/css"),
                       "gallery.js": ("gallery.js", "text/javascript")})
     name = path.removeprefix("/road").removeprefix("/")
+    if proof and name in ("original.webp", "portrait.webp", "journey.webp"):
+        return handler.send(200, "image/webp", (ROOT / "examples" / name).read_bytes())
     if name in files:
         filename, mime = files[name]
         return handler.send(200, mime + "; charset=utf-8", (ROOT / filename).read_bytes())

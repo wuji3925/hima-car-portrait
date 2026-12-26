@@ -94,7 +94,7 @@ class CloudPortrait(TravelPortrait):
         base = Image.new("RGB", (1536, 1536), (238, 238, 238))
         base.paste(raw, (256, 0), raw)
         aligned = prepare(base, self.detector)
-        image, anchors = self.isolate(aligned, paint=False)
+        image, anchors = self.isolate(aligned)
         return RawGeneration(
             image, self.name, MODEL, int((time.monotonic() - started) * 1000), parameters=anchors
         )

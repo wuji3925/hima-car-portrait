@@ -61,11 +61,12 @@ class TripPortrait {
       ticket,
       ticket.stage,
       ticket.seconds_left ?? this.config.minutes * 60,
+      ticket.steps,
     );
     if (!ticket.stage) this.check(ticket);
   }
 
-  update(current, stage, left) {
+  update(current, stage, left, steps) {
     if (this.ticket !== current || current.stage === "expired") return;
     if (Number.isFinite(left)) {
       const ttl = Math.max(0, left * 1000);
@@ -75,9 +76,10 @@ class TripPortrait {
     }
     clearTimeout(this.timer);
     current.stage = stage;
+    current.steps = steps;
     if (stage === "expired") this.release();
     this.onStage(stage);
-    if (["queued", "painting", "offline"].includes(stage))
+    if (["queued", "painting", "finishing", "offline"].includes(stage))
       this.timer = setTimeout(
         () => this.check(current),
         stage === "offline" ? 3000 : 1000,
@@ -89,7 +91,7 @@ class TripPortrait {
     if (Date.now() >= current.expires) return this.update(current, "expired");
     try {
       const reply = await this.lookup(current.id);
-      this.update(current, reply.stage, reply.seconds_left);
+      this.update(current, reply.stage, reply.seconds_left, reply.steps);
     } catch (err) {
       this.update(current, err.status === 404 ? "expired" : "offline");
     }
@@ -152,7 +154,12 @@ class TripPortrait {
       const response = await fetch(endpoint, { signal });
       if (response.status === 202) {
         const progress = await response.json();
-        this.update(current, progress.stage, progress.seconds_left);
+        this.update(
+          current,
+          progress.stage,
+          progress.seconds_left,
+          progress.steps,
+        );
         await new Promise((resolve) => setTimeout(resolve, 200));
         continue;
       }

@@ -1,4 +1,4 @@
-"""五界 × 旅行新刊。只在本机校样及离线包中使用虚构整人，不接自拍。"""
+"""五界 × 旅行新刊。虚构人物可供离线校样，本机自拍仅在显式传入人物时使用。"""
 import copy
 import json
 from functools import lru_cache
@@ -151,7 +151,7 @@ def render(key, manifest, *, cast=None):
                 AIGC_Disclaimer="内部试装，场景与造型待审" + ("，车色待审" if choice["pending"] else ""),
                 AIGC_Preview="1")
     if cast is not None:
-        meta.update(AIGC_Pipeline="自拍头像与新刊姿态、插画空景、车型母版分层合成",
+        meta.update(AIGC_Pipeline="自拍重绘肖像与新刊姿态、插画空景、车型母版分层合成",
                     AIGC_Provider=cast.provider, AIGC_Model=cast.model)
     return card, meta, report
 

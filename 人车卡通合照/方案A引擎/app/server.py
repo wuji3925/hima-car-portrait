@@ -277,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if not isinstance(data, dict):
                 raise ValueError("提交格式不正确")
-            if path == "/road/portraits":
+            if path in ("/road/portraits", "/road/preload"):
                 from app.road.portraits import dispatch
                 return dispatch(self, path, data)
             trip = path in ("/road/photos", "/road/tasks")
@@ -377,6 +377,7 @@ def main():
                 provider = CloudPortrait(args.road_selfie, ROOT / "road-budgets")
             else:
                 provider = TravelPortrait(args.road_selfie)
+                provider.prepare_painter()
             server.portraits = Studio(MANIFEST, provider)
             # 由 HTTP 事件循环定期释放到期人物，不等待旧版整人任务结束。
             server.service_actions = server.portraits.sweep
@@ -388,6 +389,8 @@ def main():
     print(f"合照测试版 http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
+    except KeyboardInterrupt:
+        pass
     finally:
         if server.portraits:
             server.portraits.close()

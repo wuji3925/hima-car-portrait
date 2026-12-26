@@ -2,7 +2,9 @@
 const assert = require("node:assert/strict");
 const { chromium, webkit } = require("playwright");
 const match = require("../app/road/match.js");
-const url = "http://127.0.0.1:8876/road";
+const port = Number(process.env.HIMA_ROAD_PORT || "8876");
+assert(Number.isInteger(port) && port > 0 && port < 65536);
+const url = `http://127.0.0.1:${port}/road`;
 async function play(engine) {
   const browser = await engine.launch();
   try {
