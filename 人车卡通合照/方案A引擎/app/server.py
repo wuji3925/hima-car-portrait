@@ -29,7 +29,8 @@ import compose
 import head_pipeline as hp
 import labeling
 import qa
-from generation import person
+from generation import person, registry
+from app import road
 
 ROOT = APP / "results"
 ROOT.mkdir(exist_ok=True)
@@ -89,6 +90,7 @@ def choose(gender):
     look = secrets.choice(candidates)
     vehicles = [(mid, color) for mid, model in MANIFEST["vehicles"].items()
                 if mid in MANIFEST["looks"][look]["适配"]
+                and not MANIFEST["looks"][look]["适配"][mid].get("限定入口")
                 for color, variant in model["variants"].items() if variant["accepted"]]
     if not vehicles:
         raise ValueError("暂时没有可用车型，请稍后再来")
@@ -99,6 +101,48 @@ def choose(gender):
             "background": secrets.choice(list(MANIFEST["backgrounds"])),
             "gender": gender, "manifest_version": MANIFEST["generated_at"],
             "person_spec_version": person.specs()["version"]}
+
+
+def road_online():
+    return bool(os.getenv("COMFYUI_BASE_URL") and registry.get_provider("comfyui").available())
+
+
+def run_job(job):
+    folder = ROOT / job["id"]
+    folder.mkdir(exist_ok=True)
+    choice = json.loads(job["choice"])
+    look = choice["look"]
+    if (choice["manifest_version"] != MANIFEST["generated_at"]
+            or choice["person_spec_version"] != person.specs()["version"]):
+        raise ValueError("创作素材已更新，请重新提交")
+    if "road" in choice and (not os.getenv("COMFYUI_BASE_URL")
+                              or choice != road.choice_for(choice["road"], MANIFEST)):
+        raise ValueError("创作配置已更新，请重新确认")
+    update(job["id"], "generating")
+    photo = (ROOT / (job["photo"] + ".jpg")).read_bytes()
+    result = folder / "person.png"
+    if not result.exists():
+        result, info = person.generate(photo, look, MANIFEST, folder,
+            lambda info: update(job["id"], "generating", diagnostics=json.dumps(info)))
+    update(job["id"], "composing")
+    if "road" in choice:
+        image, metadata, report = road.render(choice, MANIFEST, result)
+    else:
+        composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
+            look_id=look, background=choice["background"], person_override=result)
+        report = qa.verify(composed, MANIFEST["rules"])
+        if report["verdict"] != "PASS":
+            raise ValueError("作品校验未通过，请换一套再试")
+        image = composed.image
+        metadata = labeling.build_metadata(composed.combo)
+    (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
+    metadata["AIGC_PersonSpecVersion"] = person.specs()["version"]
+    provenance = json.loads((folder / "remote.json").read_text())
+    metadata["AIGC_Provider"] = "comfyui"
+    metadata["AIGC_Model"] = provenance["model"]
+    metadata["AIGC_PromptHash"] = provenance["prompt_hash"]
+    labeling.save_png(image, folder / "poster.png", metadata)
+    update(job["id"], "done")
 
 
 def work():
@@ -113,34 +157,7 @@ def work():
                 WAKE.clear()
                 continue
             job = dict(row)
-            folder = ROOT / job["id"]
-            folder.mkdir(exist_ok=True)
-            choice = json.loads(job["choice"])
-            look = choice["look"]
-            if (choice["manifest_version"] != MANIFEST["generated_at"]
-                    or choice["person_spec_version"] != person.specs()["version"]):
-                raise ValueError("创作素材已更新，请重新提交")
-            update(job["id"], "generating")
-            photo = (ROOT / (job["photo"] + ".jpg")).read_bytes()
-            result = folder / "person.png"
-            if not result.exists():
-                result, info = person.generate(photo, look, MANIFEST, folder,
-                    lambda info: update(job["id"], "generating", diagnostics=json.dumps(info)))
-            update(job["id"], "composing")
-            composed = compose.compose(MANIFEST, model_id=choice["model"], color=choice["color"],
-                look_id=look, background=choice["background"], person_override=result)
-            report = qa.verify(composed, MANIFEST["rules"])
-            if report["verdict"] != "PASS":
-                raise ValueError("作品校验未通过，请换一套再试")
-            (folder / "qa.json").write_text(json.dumps(report, ensure_ascii=False))
-            metadata = labeling.build_metadata(composed.combo)
-            metadata["AIGC_PersonSpecVersion"] = person.specs()["version"]
-            provenance = json.loads((folder / "remote.json").read_text())
-            metadata["AIGC_Provider"] = "comfyui"
-            metadata["AIGC_Model"] = provenance["model"]
-            metadata["AIGC_PromptHash"] = provenance["prompt_hash"]
-            labeling.save_png(composed.image, folder / "poster.png", metadata)
-            update(job["id"], "done")
+            run_job(job)
         except Exception as exc:
             traceback.print_exc()
             if job:
@@ -192,6 +209,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.session = self.owner()
         path = urlsplit(self.path).path
+        if path == "/road" or path.startswith("/road/"):
+            return road.serve(self, path, MANIFEST, (path == "/road/classic-book" or
+                (path == "/road/book" and not road.local_review(self))) and road_online())
         static = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8")}
@@ -224,6 +244,7 @@ class Handler(BaseHTTPRequestHandler):
                 ahead = db.execute("SELECT COUNT(*) FROM jobs WHERE created<? AND stage IN ('queued','generating','composing')",
                                    (row["created"],)).fetchone()[0]
             return self.json(200, {"id": tid, "stage": row["stage"], "message": STAGES[row["stage"]],
+                **({"trip": choice["road"]} if "road" in choice else {}),
                 "ahead": ahead, "error": row["error"], "choice": {
                     "model": MANIFEST["vehicles"][choice["model"]]["model"], "color": choice["color"],
                     "look": person.specs()["looks"][choice["look"]]["name"], "background": choice["background"]},
@@ -243,14 +264,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(415, {"error": "提交格式不正确"})
             data = json.loads(self.rfile.read(length))
             path = urlsplit(self.path).path
-            if path == "/api/photos":
+            if not isinstance(data, dict):
+                raise ValueError("提交格式不正确")
+            trip = path in ("/road/photos", "/road/tasks")
+            if trip:
+                expected = {"consent", "image"} if path == "/road/photos" else {
+                    "consent", "photo_id", "request_id", "trip"}
+                if data.keys() != expected or data.get("consent") != road.CONSENT:
+                    raise ValueError("请确认当前照片用途后再提交")
+            if path in ("/api/photos", "/road/photos"):
+                if trip and not road_online():
+                    return self.json(503, {"error": "绘图机暂时离线，仍可保存示例海报"})
+                if not isinstance(data.get("image"), str) or "," not in data["image"]:
+                    raise ValueError("请重新选一张照片")
                 raw = base64.b64decode(data["image"].split(",", 1)[1], validate=True)
                 photo = hp.decode_photo(raw)
                 # 首版使用单人正面照片，先检出清晰面部再接收。
                 import numpy as np
-                hp.detect_face(np.asarray(photo))
-                photo.thumbnail((1600, 1600))
-                pid = uuid.uuid4().hex
+                face = hp.detect_face(np.asarray(photo), require_single=trip)
+                if trip:
+                    x, y, w, h = hp.expand_head_box(face, *photo.size, widen=.45, above=.75, below=.65)
+                    photo = photo.crop((x, y, x+w, y+h))
+                    photo.thumbnail((1024, 1024))
+                pid = ("road-" if trip else "") + uuid.uuid4().hex
                 with SUBMIT_LOCK:
                     with connection() as db:
                         count = db.execute("SELECT COUNT(*) FROM photos WHERE owner=?", (self.session,)).fetchone()[0]
@@ -260,14 +296,20 @@ class Handler(BaseHTTPRequestHandler):
                         photo.save(ROOT / (pid + ".jpg"), "JPEG", quality=93)
                         db.execute("INSERT INTO photos VALUES (?,?,?)", (pid, self.session, time.time()))
                 return self.json(200, {"photo_id": pid})
-            if path == "/api/tasks":
+            if path in ("/api/tasks", "/road/tasks"):
+                if trip != str(data.get("photo_id")).startswith("road-"):
+                    raise ValueError("请在当前入口重新上传照片")
                 key = str(data.get("request_id", ""))
                 if not re.fullmatch("[a-f0-9-]{20,64}", key):
                     raise ValueError("请刷新页面后重试")
                 with SUBMIT_LOCK, connection() as db:
-                    found = db.execute("SELECT id FROM jobs WHERE owner=? AND request_key=?",
+                    found = db.execute("SELECT id,choice,photo FROM jobs WHERE owner=? AND request_key=?",
                                        (self.session, key)).fetchone()
                     if found:
+                        old = json.loads(found["choice"])
+                        if (trip != ("road" in old) or (trip and
+                                (old["road"] != data["trip"] or found["photo"] != data["photo_id"]))):
+                            raise ValueError("请勿重复使用其他作品的提交编号")
                         return self.json(200, {"task_id": found["id"]})
                     photo = db.execute("SELECT * FROM photos WHERE id=? AND owner=? AND created>?",
                         (data.get("photo_id"), self.session, time.time() - PHOTO_TTL)).fetchone()
@@ -278,7 +320,12 @@ class Handler(BaseHTTPRequestHandler):
                                      (self.session, time.time() - 1800)).fetchone()[0]
                     if active >= 12 or own >= 6:
                         return self.json(429, {"error": "创作任务较多，请稍后再试"})
-                    choice = choose(data.get("gender"))
+                    if trip:
+                        choice = road.choice_for(data["trip"], MANIFEST)
+                        if not road_online():
+                            return self.json(503, {"error": "绘图机暂时离线，仍可保存示例海报"})
+                    else:
+                        choice = choose(data.get("gender"))
                     tid = uuid.uuid4().hex
                     db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?,?,?,?)",
                         (tid, self.session, key, photo["id"], time.time(), time.time() + RESULT_TTL,
@@ -294,8 +341,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--road-review", action="store_true", help="仅在本机展示五界待审模板")
     args = parser.parse_args()
+    if args.road_review and args.host != "127.0.0.1":
+        parser.error("旅行人格内部试样仅支持本机回环地址")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server.road_review = args.road_review
     initialize()
     threading.Thread(target=work, daemon=True).start()
     print(f"合照测试版 http://{args.host}:{args.port}", flush=True)

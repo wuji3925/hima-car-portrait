@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/road/gallery.css">
+  <title>五界旅行人格图鉴 · 鸿蒙智行</title>
+</head>
+<body>
+  <main>
+    <header><b>HIMA</b><i></i>五界同行 <span id="volume">VOL. 02</span></header>
+    <div class="intro">
+      <div>
+        <h1>旅行人格图鉴</h1>
+        <p id="guideIntro">五个品牌，22 个旅行称号。点开一张海报，看看哪些选择把你们连在一起。</p>
+      </div>
+      <nav id="mode" aria-label="浏览方式"></nav>
+    </div>
+    <nav id="cars" aria-label="按品牌筛选"></nav>
+    <section id="byPlace" hidden aria-label="场景与穿搭">
+      <nav id="spots" aria-label="选风景"></nav>
+      <h2 id="spotName"></h2>
+      <nav id="poses" aria-label="选穿搭和动作"></nav>
+    </section>
+    <div id="wall" aria-live="polite">正在打开图鉴…</div>
+    <section id="byQuestion" hidden>
+      <nav id="steps" aria-label="按题号查看"></nav>
+      <div id="focus" aria-live="polite">
+        <div id="lens" hidden>
+          <label>搭档 <select id="lensModel" aria-label="查看对应车型的答法"></select></label>
+          <nav id="lensFrame" aria-label="示例取景"></nav>
+        </div>
+        <p id="station"></p>
+        <h2 id="scene"></h2>
+        <p id="rule"></p>
+        <div id="branches"></div>
+      </div>
+    </section>
+    <footer>
+      <p id="previewNote">年款及特别版单列。称号与偏好是游戏创作。车色待审的海报仅供内部对照。</p>
+      <p>车型设计参考各品牌官方页面。点击每张卡片中的「车型资料」可在线查看。</p>
+    </footer>
+  </main>
+  <dialog id="detail" aria-labelledby="title">
+    <div class="top"><span id="issue"></span><i></i><button id="close" aria-label="关闭图鉴详情">关闭 ×</button></div>
+    <article>
+      <div class="photo">
+        <img id="view" alt="示例海报">
+        <div id="switcher">
+          <button id="prev">← 上一款</button>
+          <span id="counter"></span>
+          <button id="next">下一款 →</button>
+        </div>
+      </div>
+      <div class="info">
+        <h2 id="title"></h2>
+        <p id="story"></p>
+        <h3 id="car"></h3>
+        <p id="reason"></p>
+        <div class="pickers">
+          <div class="row">
+            <strong>取景</strong><nav id="places" aria-label="取景"></nav>
+          </div>
+          <div class="row">
+            <strong id="outfitLabel">穿搭</strong><nav id="outfits" aria-label="示例造型"></nav>
+          </div>
+        </div>
+        <h3>最合拍的四个选择</h3>
+        <p id="keyNote"></p>
+        <ul id="clues"></ul>
+        <details id="sample">
+          <summary>查看 12 题答法示例</summary>
+          <p id="exampleHelp">下面是一种完整答法。红色标出四个关键场景。换穿搭或取景后，第 8 和 12 题会跟着变。</p>
+          <ol id="route"></ol>
+        </details>
+        <a href="#" id="source" target="_blank" rel="noopener noreferrer">车型资料 ↗</a>
+      </div>
+    </article>
+  </dialog>
+  <script src="/road/match.js"></script>
+  <script src="/road/gallery.js"></script>
+</body>
+</html>

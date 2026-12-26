@@ -68,6 +68,25 @@ def _paste_alpha(canvas: Image.Image, layer: Image.Image, xy: tuple[int, int]) -
     return np.asarray(mask, dtype=np.uint8)
 
 
+def vehicle_layer(variant: dict) -> tuple[Image.Image, tuple[int, int]]:
+    """两条渲染路径共享同一次母版裁切与采样。调用方须先检查哈希与准入。"""
+    with Image.open(mf.resolve(variant["layer"])) as original:
+        car = original.convert("RGBA").crop(tuple(variant["source_box"]))
+    x, y, width, height = variant["draw_xywh"]
+    return car.resize((width, height), Image.Resampling.LANCZOS), (x, y)
+
+
+def background_layer(scene: dict) -> Image.Image:
+    """沿用原背景索引的亮度和饱和度，不对合成后的整图做调色。"""
+    with Image.open(mf.resolve(scene["file"])) as source:
+        bg = source.convert("RGB")
+    if scene.get("brightness", 1.0) != 1.0:
+        bg = ImageEnhance.Brightness(bg).enhance(scene["brightness"])
+    if scene.get("saturation", 1.0) != 1.0:
+        bg = ImageEnhance.Color(bg).enhance(scene["saturation"])
+    return bg.convert("RGBA")
+
+
 def _normalize_head(path: Path, target: tuple[int, int]) -> Image.Image:
     """把外部 AI 生成的头部归一到示例头部框：等比缩放、底部对齐、水平居中。"""
     im = Image.open(path).convert("RGBA")
@@ -153,6 +172,42 @@ def _paste_separate_person(
     return np.maximum(head_alpha, body_alpha)
 
 
+def _ground_vehicle(canvas, car, cx, cy):
+    """从三处可见轮胎的底边求触地点。仅用于旅行人格的左前视角。"""
+    from PIL import ImageFilter
+    alpha = np.asarray(car.getchannel("A"))
+    contacts = []
+    for start, stop in ((.04, .22), (.35, .56), (.8, .97)):
+        left, right = int(start * car.width), int(stop * car.width)
+        y, x = np.where(alpha[:, left:right] > 180)
+        bottom = y.max()
+        contacts.append((cx + left + int(np.median(x[y >= bottom-3])), cy + int(bottom)))
+    for blur, radius, depth, opacity in ((17, 95, 21, 103), (4, 61, 8, 165)):
+        mask = Image.new("L", canvas.size)
+        draw = ImageDraw.Draw(mask)
+        if blur == 17:
+            draw.polygon([(x, y-75) for x, y in contacts] +
+                         [(x, y) for x, y in reversed(contacts)], fill=105)
+        for x, y in contacts:
+            draw.ellipse((x-radius, y-depth, x+radius, y+depth), fill=opacity)
+        canvas.paste((32, 23, 22, 255), mask=mask.filter(ImageFilter.GaussianBlur(blur)))
+
+
+def _ground_feet(canvas, person, vehicle):
+    """鞋底的接触影只落在空白地面，不在人物或车身上补画。"""
+    from PIL import ImageFilter
+    y, x = np.where(person > 175)
+    if not len(x):
+        return
+    bottom = int(y.max())
+    feet = x[y >= bottom-7]
+    mask = Image.new("L", canvas.size)
+    ImageDraw.Draw(mask).ellipse((int(feet.min())-18, bottom-9, int(feet.max())+18, bottom+9), fill=128)
+    alpha = np.array(mask.filter(ImageFilter.GaussianBlur(6)))
+    alpha[(vehicle > 0) | (person > 0)] = 0
+    canvas.paste((42, 27, 21, 255), mask=Image.fromarray(alpha))
+
+
 def _draw_title(canvas: Image.Image, model_name: str, color: str):
     font, cjk = _font(30)
     small, _ = _font(19)
@@ -179,6 +234,8 @@ def compose(
     person_override: Path | None = None,
     allow_unreviewed: bool = False,
     inject_fault: bool = False,
+    show_title: bool = True,
+    ground_contacts: bool = False,
 ) -> ComposeResult:
     vehicle = manifest["vehicles"].get(model_id)
     if not vehicle:
@@ -236,12 +293,7 @@ def compose(
         )
 
     W, H = manifest["canvas"]
-    bg = Image.open(mf.resolve(scene["file"])).convert("RGB")
-    if scene.get("brightness", 1.0) != 1.0:
-        bg = ImageEnhance.Brightness(bg).enhance(scene["brightness"])
-    if scene.get("saturation", 1.0) != 1.0:
-        bg = ImageEnhance.Color(bg).enhance(scene["saturation"])
-    canvas = bg.convert("RGBA")
+    canvas = background_layer(scene)
 
     # 落影在车之前绘制，不进入车锁定区的比较。
     if shadow_entry and shadow_entry["exists"]:
@@ -252,10 +304,9 @@ def compose(
         canvas.alpha_composite(shadow)
 
     # ---- 车层：唯一的「不可变层」----
-    car = Image.open(mf.resolve(variant["layer"])).convert("RGBA")
-    car = car.crop(tuple(variant["source_box"]))
-    cx, cy, cw, ch = variant["draw_xywh"]
-    car = car.resize((cw, ch), Image.Resampling.LANCZOS)
+    car, (cx, cy) = vehicle_layer(variant)
+    if ground_contacts:
+        _ground_vehicle(canvas, car, cx, cy)
     car_alpha = _paste_alpha(canvas, car, (cx, cy))
     ref_rgb = np.asarray(canvas.convert("RGB"), dtype=np.uint8).copy()
 
@@ -293,8 +344,15 @@ def compose(
         person = person.resize((pw, ph), Image.Resampling.LANCZOS)
         person_alpha = _paste_alpha(canvas, person, (px, py))
 
+    if ground_contacts:
+        _ground_feet(canvas, person_alpha, car_alpha)
+
     # ---- 版式层与 AI 显式标识：全部后期叠加 ----
-    canvas, title_mask, title_box = _draw_title(canvas, vehicle["model"], color)
+    if show_title:
+        canvas, title_mask, title_box = _draw_title(canvas, vehicle["model"], color)
+    else:
+        # 旅行人格把题签放在照片外，完整保留 4:3 图层和右下角标。
+        title_mask, title_box = np.zeros_like(car_alpha), ()
     canvas, badge_mask, badge_box = draw_badge(canvas)
 
     overlay = np.maximum.reduce([person_alpha, title_mask, badge_mask])

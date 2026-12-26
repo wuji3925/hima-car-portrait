@@ -3,6 +3,7 @@
 输入（均为仓库既有文件，只读）：
   卡通车型库_4比3_全色版/车型索引.json   139 个车型×车色组合
   车模穿搭与站位_V4/动作与定位.json       10 套人物分层素材
+  车模穿搭与站位_V4/车门交互.json       可选的本地交互锚点
   旅行背景库/背景索引.json                10 张旅行背景
 
 输出：真值包.json。每个素材登记 SHA-256，运行时任何素材被替换都会被 QA 拦下。
@@ -80,6 +81,14 @@ def build() -> dict:
             }
         vehicles[model["id"]] = entry
 
+    contact = json.loads((LOOKS / "车门交互.json").read_text(encoding="utf-8"))
+    if contact["canvas"] != canvas:
+        raise ValueError("交互锚点画幅与车型库不同")
+    for mid, profile in contact["anchors"].items():
+        for variant in vehicles[mid]["variants"].values():
+            if profile["frame"] != variant["draw_xywh"] or profile["crop"] != variant["source_box"]:
+                raise ValueError(f"{mid} 车辆几何已变，需复核车门锚点")
+
     looks: dict[str, dict] = {}
     for s in look_index["样式"]:
         fit = {}
@@ -97,6 +106,7 @@ def build() -> dict:
                 "示例头部矩形": a.get("示例头部矩形"),
                 "脚底线": a.get("脚底线"),
                 "预览": str(a["预览"]),
+                **{k: a[k] for k in ("限定入口", "落影引用") if k in a},
             }
             # 车型库的 draw_xywh 与 V4 的车辆矩形必须一致，否则说明两套坐标已漂移。
             car = vehicles.get(car_key, {}).get("variants", {}).get(a["车色"])
@@ -151,6 +161,12 @@ def build() -> dict:
             if (SCENES / fit_rel).exists():
                 auxiliary["试装图层_禁止生产使用"][key] = asset(fit_rel, SCENES)
 
+    # 同脚底线和接地面的支线站位可复用已登记落影，不复制素材文件。
+    for lid, look in looks.items():
+        for mid, fit in look["适配"].items():
+            if "落影引用" in fit:
+                auxiliary["落影"][f"{lid}_{mid}"] = auxiliary["落影"][fit["落影引用"]]
+
     manifest = {
         "schema_version": "1.0",
         "engine": "方案A · 车层零重绘的确定性分层合成",
@@ -158,6 +174,7 @@ def build() -> dict:
         "canvas": canvas,
         "sources": {
             "车型索引": "卡通车型库_4比3_全色版/车型索引.json",
+            "车门交互": "车模穿搭与站位_V4/车门交互.json",
             "动作与定位": "车模穿搭与站位_V4/动作与定位.json",
             "背景索引": "旅行背景库/背景索引.json",
         },
@@ -208,6 +225,7 @@ def build() -> dict:
         "looks": looks,
         "backgrounds": backgrounds,
         "auxiliary": auxiliary,
+        "door_contact": contact,
     }
     return manifest
 
