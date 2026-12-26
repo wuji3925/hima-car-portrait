@@ -1,0 +1,106 @@
+[
+  {
+    "trip": "g09-B11-F6",
+    "prior": {
+      "browser": "chromium",
+      "width": "390",
+      "height": "844",
+      "codes": "aababaaaaaaa",
+      "late": "0",
+      "wait": 415,
+      "drew": 29780
+    },
+    "files": [
+      {
+        "path": "虚构样照/长卷发.png",
+        "digest": "d5aaf364ca77a7b3bf634b5480816e3d2d14480804b96aae47552057a0c22c6c"
+      },
+      {
+        "path": "实测样张/旧版/01.png",
+        "digest": "5bc5b969c07f93603a1498bb41b5bac7764ab452c93950621df7bfaadf43291e"
+      },
+      {
+        "path": "实测样张/01-平潭-享界G9.png",
+        "digest": "d9c9d13d1c7b8d10eeee46acac15c074146e9143038ed281b96b3d0cb8643222"
+      }
+    ]
+  },
+  {
+    "trip": "r27-B22-F11",
+    "prior": {
+      "browser": "webkit",
+      "width": "430",
+      "height": "932",
+      "codes": "aaaaaabacaab",
+      "late": "1",
+      "wait": 17877,
+      "drew": 17279
+    },
+    "files": [
+      {
+        "path": "虚构样照/盘发眼镜.png",
+        "digest": "082b8e4970b6fce93dece383aed0c04ebbeeaaef879216e38a8bc4b653cf8be3"
+      },
+      {
+        "path": "实测样张/旧版/02.png",
+        "digest": "34257e498e619fa920cc37070f0c57bd91780644138c31182b9dd2a3e1b115b9"
+      },
+      {
+        "path": "实测样张/02-北戴河-智界R7.png",
+        "digest": "22cc514c606add499e47bb8333ac53ee2838698752fe6dd0646dd7f352c6f0fb"
+      }
+    ]
+  },
+  {
+    "trip": "m07-B19-M7",
+    "prior": {
+      "browser": "webkit",
+      "width": "375",
+      "height": "812",
+      "codes": "aacaaacabbba",
+      "late": "0",
+      "wait": 482,
+      "drew": 30296
+    },
+    "files": [
+      {
+        "path": "虚构样照/短发眼镜.png",
+        "digest": "93846bd686b0a6f1ff9612eb41a62f3af88f63d58809b58c66abbf39d886fb58"
+      },
+      {
+        "path": "实测样张/旧版/03.png",
+        "digest": "cda5a0716446ea9494ce162c806a8ae479414f9f9677df8a0355ea2b4cf63508"
+      },
+      {
+        "path": "实测样张/03-阿勒泰-问界M7.png",
+        "digest": "0e031c5dbf1f609405f4b63c7429dcf14a47b97cb49f24799a27874fafd7fb6b"
+      }
+    ]
+  },
+  {
+    "trip": "m06-B18-M10",
+    "prior": {
+      "browser": "chromium",
+      "width": "1440",
+      "height": "900",
+      "codes": "abcacbabbcaa",
+      "late": "0",
+      "wait": 15065,
+      "drew": 19135
+    },
+    "files": [
+      {
+        "path": "虚构样照/短卷发胡须.png",
+        "digest": "d2cfb202f2962942147997bf64e453e48b32dfc869210b36667ec37ed01cc64d"
+      },
+      {
+        "path": "实测样张/旧版/04.png",
+        "digest": "1c7b1dec3a864fca5329fb2798449d133dba41bc8e9e14eafa373c28793c29bd"
+      },
+      {
+        "path": "实测样张/04-南岸-问界M6.png",
+        "digest": "f0a839650aa43e0cd266b1423de603649a73e254d5fc26f50877ef29ea7365b2"
+      }
+    ]
+  }
+]

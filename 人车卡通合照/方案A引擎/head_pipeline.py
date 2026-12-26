@@ -79,7 +79,7 @@ def decode_photo(data: bytes, max_pixels: int = 40_000_000) -> Image.Image:
     return im
 
 
-def detect_face(rgb: np.ndarray, manual_box: list[float] | None = None) -> tuple[int, int, int, int]:
+def detect_face(rgb: np.ndarray, manual_box: list[float] | None = None, *, require_single=False) -> tuple[int, int, int, int]:
     """返回人脸框 (x, y, w, h)。manual_box 为前端传入的归一化 [x,y,w,h]。"""
     h, w = rgb.shape[:2]
     if manual_box and len(manual_box) == 4 and all(0 <= v <= 1 for v in manual_box):
@@ -90,6 +90,8 @@ def detect_face(rgb: np.ndarray, manual_box: list[float] | None = None) -> tuple
         gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
         gray = cv2.equalizeHist(gray)
         faces = det.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=5, minSize=(48, 48))
+        if require_single and len(faces) > 1:
+            raise ValueError("照片中检测到多张脸，请选一张单人照片")
         if len(faces):
             # 取面积最大的人脸；过小或过大的框通常是误检，退回中心框。
             faces = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)
@@ -97,6 +99,8 @@ def detect_face(rgb: np.ndarray, manual_box: list[float] | None = None) -> tuple
             area = (fw * fh) / float(w * h)
             if 0.015 <= area <= 0.60 and 0.5 <= fw / max(1, fh) <= 2.0:
                 return (fx, fy, fw, fh)
+    if require_single:
+        raise ValueError("未检测到清晰的单人正脸，请重新选图")
     # 无检测 / 误检时给一个偏保守的中心框，前端仍可手动调整
     bw, bh = int(w * 0.36), int(h * 0.36)
     return ((w - bw) // 2, int(h * 0.20), bw, bh)
