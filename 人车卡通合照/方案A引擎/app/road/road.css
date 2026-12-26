@@ -1159,3 +1159,257 @@ dialog .primary {
   display: inline-block;
   max-width: 100%;
 }
+
+/* 自拍与示例共用旅行车票，只有本机启用自拍后出现第二条入口。 */
+.has-studio #upload {
+  gap: 12px;
+}
+.sampleLink,
+#forget {
+  display: block;
+  min-height: 44px;
+  margin: 10px auto 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+#forget {
+  color: var(--red);
+}
+.has-studio #pace {
+  margin-top: 0;
+}
+.has-studio #studio {
+  width: min(432px, 92%);
+  border-radius: 12px;
+  background: var(--cream);
+  box-shadow: 0 10px 40px #122f3650;
+  padding: 26px 26px 10px;
+}
+.has-studio #studio h2 {
+  font-size: 27px;
+}
+.has-studio #lookNote {
+  font-size: 15px;
+  margin: 4px 0 16px;
+}
+.has-studio #pick {
+  position: relative;
+  min-height: 134px;
+  border-radius: 8px;
+  border: 1.5px dashed #91a19a;
+  background: var(--paper);
+  padding: 14px 8px;
+  align-content: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 650;
+}
+#cameraIcon {
+  width: 54px;
+  height: 54px;
+  padding: 12px;
+  color: var(--red);
+  background: #fbe4c8;
+  border-radius: 50%;
+}
+#pick:has(#selfie:not([hidden])) #cameraIcon {
+  display: none;
+}
+.has-studio #selfie {
+  max-height: clamp(94px, 21dvh, 185px);
+  filter: drop-shadow(0 2px 3px #2520122a);
+}
+.has-studio #portrait #pickLabel {
+  font-size: 15px;
+}
+#range {
+  position: relative;
+  border: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#range legend {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.styleRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.styleRow b {
+  font-size: 14px;
+  margin-right: auto;
+  padding: 0;
+  font-weight: 600;
+}
+#range label {
+  position: relative;
+  flex-basis: 21%;
+  min-width: 18%;
+}
+#range input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+#range span {
+  display: block;
+  text-align: center;
+  line-height: 42px;
+  font-size: 14px;
+  border-radius: 28px;
+  border: 1px solid var(--hair);
+}
+#range input:checked + span {
+  background: var(--ink);
+  color: var(--cream);
+  border-color: var(--ink);
+}
+#range input:focus-visible + span {
+  outline: 3px solid var(--orange);
+}
+.has-studio #policy {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.has-studio .agree {
+  min-height: 42px;
+  margin: -6px 0 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+.has-studio .agree input {
+  margin: 0;
+  flex: none;
+}
+.has-studio #submit {
+  margin-top: 12px;
+}
+.has-studio #warning {
+  padding: 0;
+  font-size: 14px;
+}
+.has-studio #result .links {
+  gap: 20px;
+}
+#footnote.finished::before,
+#footnote.ongoing::before {
+  content: "";
+  display: inline-block;
+  margin: 0 7px 1px 0;
+  width: 7px;
+  height: 7px;
+  background: var(--orange);
+  border-radius: 50%;
+}
+#footnote.finished::before {
+  background: #187653;
+}
+#late {
+  margin: 16px auto;
+  width: min(330px, 100%);
+}
+#again {
+  width: 100%;
+}
+#late .links {
+  gap: 24px;
+}
+#printNote {
+  text-wrap: pretty;
+  max-width: 355px;
+  margin: 14px auto;
+}
+@media (max-width: 850px) {
+  .has-studio .stack {
+    width: min(88%, 39svh);
+    margin: 4% auto 9%;
+  }
+  .has-studio #pace {
+    font-size: 12px;
+  }
+  .has-studio #result .links {
+    gap: 15px;
+  }
+  .has-studio #result .links button {
+    font-size: 14px;
+  }
+}
+@media (max-width: 400px), (max-height: 720px) {
+  .has-studio #studio {
+    padding: 18px 18px 6px;
+    max-height: 95dvh;
+  }
+  .has-studio #lookNote {
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  .has-studio #studio h2 {
+    font-size: 23px;
+  }
+  .has-studio #pick {
+    min-height: 106px;
+    padding: 10px 4px;
+    gap: 6px;
+  }
+  .has-studio #selfie {
+    max-height: 105px;
+  }
+  .has-studio #policy {
+    font-size: 12px;
+    margin: 12px 0 10px;
+  }
+  .has-studio #submit {
+    margin-top: 6px;
+    min-height: 48px;
+  }
+  .has-studio #range {
+    margin-top: 10px;
+  }
+  .has-studio #range span {
+    font-size: 13px;
+  }
+  .has-studio .agree {
+    font-size: 13px;
+  }
+}
+
+.personal .letter {
+  animation-duration: 0.41s;
+}
+.personal .letter svg {
+  animation-duration: 0.15s;
+  animation-delay: 0.16s;
+}
+.personal #poster.arrive {
+  animation-duration: 0.18s;
+}
+.has-studio #home figcaption {
+  white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .has-studio #home figcaption,
+  .has-studio #coverIssue {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .has-studio #home figcaption {
+    gap: 5px;
+  }
+  .has-studio #range label {
+    flex-basis: 20%;
+  }
+}

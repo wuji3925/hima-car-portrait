@@ -125,6 +125,17 @@ function walk(core) {
         )
           assert.equal(look, action);
       }
+      // 自拍款式仅收窄同景造型，题目、称号、车色和取景必须不变。
+      for (const choice of ["M", "F"]) {
+        const variant = match(book, input, choice);
+        assert.equal(variant.profile, got.profile);
+        assert.equal(variant.frame, frame);
+        assert(variant.look.startsWith(choice));
+        assert(book.locations[scene].looks.includes(variant.look));
+        if (look.startsWith(choice)) assert.equal(variant.look, look);
+        if (Object.values(branch).some((pose) => pose.startsWith(choice)))
+          assert(Object.values(branch).includes(variant.look));
+      }
       const id = [got.profile, frame, look].join("-");
       frequencies.set(id, (frequencies.get(id) || 0) + 1);
       ways++;
@@ -148,6 +159,7 @@ const firsts = Object.values(book.profiles).flatMap((p) =>
 );
 assert.equal(new Set(firsts.map(([, look]) => look)).size, 12);
 assert.equal(new Set(firsts.map((pair) => pair.join("-"))).size, 43);
+assert.equal(match(book, Array(12).fill("a"), "anything"), null);
 assert.equal(ways, 531441);
 assert.equal(preferences, 59049);
 assert.deepEqual(
@@ -176,6 +188,7 @@ for (const bad of [
 console.log({
   preferences,
   ways,
+  selfieFilters: 2 * ways,
   profiles: scores.size,
   quotes: quotes.size,
   posters: results.size,

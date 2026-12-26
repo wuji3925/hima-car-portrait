@@ -153,6 +153,7 @@ def issue_card(key, version):
 
 def serve(handler, path, manifest, enabled):
     files = {"": ("index.html", "text/html"), "road.css": ("road.css", "text/css"),
+             "selfie.js": ("selfie.js", "text/javascript"),
              "match.js": ("match.js", "text/javascript"), "road.js": ("road.js", "text/javascript")}
     proof = local_review(handler)
     if proof:
@@ -164,7 +165,10 @@ def serve(handler, path, manifest, enabled):
         return handler.send(200, mime + "; charset=utf-8", (ROOT / filename).read_bytes())
     if proof and name in ("book", "guide-book"):
         from .album import ALBUM, EXAMPLES
-        return handler.json(200, ALBUM if name == "book" else {**ALBUM, "examples": EXAMPLES})
+        if name == "guide-book":
+            return handler.json(200, {**ALBUM, "examples": EXAMPLES})
+        portraits = getattr(handler.server, "portraits", None)
+        return handler.json(200, {**ALBUM, "selfie": portraits.config()} if portraits else ALBUM)
     if name in ("book", "classic-book"):
         return handler.json(200, {**BOOK, "scenery": list(manifest["backgrounds"]),
                                   "consent": CONSENT if enabled else None, "proof": proof,

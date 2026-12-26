@@ -171,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(30)
 
     def log_message(self, fmt, *args):
-        if os.getenv("APP_VERBOSE"):
+        if os.getenv("APP_VERBOSE") and "/road/portraits" not in getattr(self, "path", ""):
             super().log_message(fmt, *args)
 
     def owner(self):
@@ -209,6 +209,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.session = self.owner()
         path = urlsplit(self.path).path
+        if path.startswith("/road/portraits/"):
+            from app.road.portraits import dispatch
+            return dispatch(self, path)
         if path == "/road" or path.startswith("/road/"):
             return road.serve(self, path, MANIFEST, (path == "/road/classic-book" or
                 (path == "/road/book" and not road.local_review(self))) and road_online())
@@ -251,6 +254,14 @@ class Handler(BaseHTTPRequestHandler):
                 "result_url": "/api/result/" + tid + ".png"})
         return self.json(404, {"error": "页面不存在"})
 
+    def do_DELETE(self):
+        self.session = self.owner()
+        origin = self.headers.get("Origin")
+        if origin and origin != "http://" + self.headers.get("Host", ""):
+            return self.json(403, {"error": "请从当前照相馆操作"})
+        from app.road.portraits import dispatch
+        return dispatch(self, urlsplit(self.path).path)
+
     def do_POST(self):
         self.session = self.owner()
         try:
@@ -266,6 +277,9 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if not isinstance(data, dict):
                 raise ValueError("提交格式不正确")
+            if path == "/road/portraits":
+                from app.road.portraits import dispatch
+                return dispatch(self, path, data)
             trip = path in ("/road/photos", "/road/tasks")
             if trip:
                 expected = {"consent", "image"} if path == "/road/photos" else {
@@ -342,15 +356,42 @@ def main():
     parser.add_argument("--port", type=int, default=8790)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--road-review", action="store_true", help="仅在本机展示五界待审模板")
+    parser.add_argument("--road-selfie", type=Path, metavar="MODELS", help="旅行新刊本机自拍模型目录")
+    parser.add_argument("--road-seedream", action="store_true", help="在本机自拍入口显式启用火山绘图，需新额度")
     args = parser.parse_args()
+    if args.road_seedream and not args.road_selfie:
+        parser.error("--road-seedream 需要本机 --road-review --road-selfie MODELS")
+    if args.road_selfie and not args.road_review:
+        parser.error("--road-selfie 仅适用于 --road-review")
     if args.road_review and args.host != "127.0.0.1":
         parser.error("旅行人格内部试样仅支持本机回环地址")
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.road_review = args.road_review
+    server.portraits = None
+    if args.road_selfie:
+        from app.road.portraits import Studio
+        from generation.travel_portrait import TravelPortrait
+        try:
+            if args.road_seedream:
+                from generation.travel_seedream import CloudPortrait
+                provider = CloudPortrait(args.road_selfie, ROOT / "road-budgets")
+            else:
+                provider = TravelPortrait(args.road_selfie)
+            server.portraits = Studio(MANIFEST, provider)
+            # 由 HTTP 事件循环定期释放到期人物，不等待旧版整人任务结束。
+            server.service_actions = server.portraits.sweep
+        except (ImportError, ValueError, OSError) as exc:
+            server.server_close()
+            parser.error(f"自拍入口启动失败，请核对模型及绘图配置。{exc}")
     initialize()
     threading.Thread(target=work, daemon=True).start()
     print(f"合照测试版 http://{args.host}:{args.port}", flush=True)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        if server.portraits:
+            server.portraits.close()
+        server.server_close()
 
 
 if __name__ == "__main__":

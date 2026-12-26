@@ -54,7 +54,7 @@ function tripQuestion(book, _answers, index) {
   return book.questions[index];
 }
 
-function photoMatch(book, p, answers) {
+function photoMatch(book, p, answers, cut) {
   const [goodbye, memory] = answers.slice(10);
   if (!["a", "b", "c"].includes(goodbye) || !["a", "b", "c"].includes(memory))
     return null;
@@ -68,23 +68,34 @@ function photoMatch(book, p, answers) {
     frame = b > a ? 1 : 0;
   }
   // 同一地点的三个回忆方向互不重叠。若有两个动作，用前面一道偏好题区分。
-  const group = book.locations[p.scenes[frame]].moments[memory];
-  const options = Object.values(group);
-  const suffix = Object.keys(group).find(hit);
-  const look =
-    group["*"] ||
-    group[suffix] ||
-    (options.includes(p.preferred[frame]) ? p.preferred[frame] : options[0]);
+  const loc = book.locations[p.scenes[frame]];
+  const fits = (look) => !cut || look.startsWith(cut);
+  // 可选范围只约束初次匹配，不从脸或回答推断性别。优先同一回忆方式。
+  const pick = (group) => {
+    const options = Object.values(group).filter(fits);
+    const suffix = Object.keys(group).find(
+      (key) => hit(key) && fits(group[key]),
+    );
+    return (
+      group[suffix] ||
+      (options.includes(p.preferred[frame]) ? p.preferred[frame] : options[0])
+    );
+  };
+  // 若这组没有所选款式，按相邻意图找同景动作，仍保留前序线索。
+  const order = { a: "acb", b: "bac", c: "cba" }[memory];
+  const look = [...order].map((v) => pick(loc.moments[v])).find(Boolean);
+  if (!look) return null;
   return { frame, look };
 }
 
-function matchTrip(book, answers) {
+function matchTrip(book, answers, cut = "") {
   if (!Array.isArray(answers) || answers.length !== book.questions.length)
     return null;
   const score = rankTrip(book, answers);
   if (!score) return null;
   if (book.album) {
-    const photo = photoMatch(book, book.profiles[score.profile], answers);
+    if (!["", "M", "F"].includes(cut)) return null;
+    const photo = photoMatch(book, book.profiles[score.profile], answers, cut);
     return photo ? { ...score, ...photo } : null;
   }
   for (const [i, q] of book.questions.entries()) {

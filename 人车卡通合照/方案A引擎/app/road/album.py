@@ -124,32 +124,35 @@ def studio(version):
     return book
 
 
-def photograph(key, manifest):
+def photograph(key, manifest, *, cast=None):
     if key not in CHOICES:
         raise ValueError("请重新选择旅行场景与动作")
     code, frame, look = CHOICES[key]
     p = ALBUM["profiles"][code]
     scene, color = p["scenes"][frame], p["colors"][frame]
     book = studio(manifest["generated_at"])
-    result = book.render(scene, look, p["id"], color, signed=False)
+    result = book.render(scene, look, p["id"], color, signed=False, cast=cast)
     report = book.verify(result)
     return result, report
 
 
-def render(key, manifest):
-    photo, report = photograph(key, manifest)
+def render(key, manifest, *, cast=None):
+    photo, report = photograph(key, manifest, cast=cast)
     combo = photo.combo
     spot = ALBUM["locations"][combo["background"]]
     variant = manifest["vehicles"][combo["model_id"]]["variants"][combo["color"]]
     choice = dict(road=key, edition="album", frame=CHOICES[key][1], color=combo["color"], look=combo["look"],
                   background=spot["subject"], place=spot["place"], pending=not variant["accepted"])
-    card = frame_photo(photo.image, ALBUM, choice, sample=True)
-    data = {**combo, "trip": key, "portrait": "template", "poster_canvas": card.size,
+    card = frame_photo(photo.image, ALBUM, choice, sample=cast is None)
+    data = {**combo, "trip": key, "portrait": "template" if cast is None else "selfie", "poster_canvas": card.size,
             "action": ALBUM["actions"][combo["look"]], "place": spot["place"]}
     meta = labeling.build_metadata(data, ALBUM["version"])
     meta.update(AIGC_Pipeline="旅行新刊虚构人物、插画空景和车型母版分层合成",
                 AIGC_Disclaimer="内部试装，场景与造型待审" + ("，车色待审" if choice["pending"] else ""),
                 AIGC_Preview="1")
+    if cast is not None:
+        meta.update(AIGC_Pipeline="自拍头像与新刊姿态、插画空景、车型母版分层合成",
+                    AIGC_Provider=cast.provider, AIGC_Model=cast.model)
     return card, meta, report
 
 

@@ -140,6 +140,8 @@ def package(manifest, out, classic):
                                              "<style>" + read(script + ".css") + "</style>")
         edition = {**book, "examples": album.EXAMPLES} if page == "gallery" and not classic else book
         data = json.dumps(edition, ensure_ascii=False).replace("</", "<\\/")
+        # 离线示例体验不请求本机自拍服务。
+        html = html.replace('<script src="/road/selfie.js"></script>', '')
         html = html.replace('<script src="/road/match.js"></script>',
                             "<script>window.tripBook=" + data +
                             ";</script><script>" + read("match.js") + "</script>")

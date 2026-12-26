@@ -82,7 +82,7 @@ class Book:
         person, xy, note = layout.fit(subject, self.looks[look]["layout"], profile, self.size)
         return person, xy, note, check
 
-    def render(self, scene, look, model, color, *, signed=True):
+    def render(self, scene, look, model, color, *, signed=True, cast=None):
         car, origin, _, car_check = self.car(model, color)
         bg, bg_check = self.scene(scene)
         checks = [car_check, bg_check]
@@ -92,6 +92,13 @@ class Book:
         image = Image.alpha_composite(bg, car_shadow)
         if look is not None:
             person, position, note, person_check = self.pose(model, look)
+            if cast is not None:
+                # 原站位仍按官方模板计算，自拍层不参与车辆定位或共享的 pose 缓存。
+                person, position = cast.place(look, person, position)
+                if (position[0] < self.size[0]//2 or position[0] + person.width > self.size[0]
+                        or position[1] < 0 or position[1] + person.height > self.size[1]):
+                    raise ValueError("人物超出画面")
+                note = dict(note, xy=list(position), size=list(person.size))
             checks.append(person_check)
             shade = layout.foot_shade(self.size, car, origin, person, position)
             image.alpha_composite(shade)
@@ -113,7 +120,7 @@ class Book:
             "model_id": model, "model": name, "color": color,
             "variant_status": self.models[model]["variants"][color]["status"],
             "look": look, "background": scene, "preview_only": True, "signed": signed,
-            "person_source": "虚构人物样张" if look else None, "blocking": note, "canvas": list(self.size),
+            "person_source": ("自拍人物" if cast is not None else "虚构人物样张") if look else None, "blocking": note, "canvas": list(self.size),
             "vehicle_sha256": car_check["actual"], "template_version": catalog.EDITION,
         }
         return compose.ComposeResult(image, ref, mask, cover, combo,

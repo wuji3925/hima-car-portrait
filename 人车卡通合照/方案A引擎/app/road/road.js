@@ -1,7 +1,12 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  let storageKey;
+  let storageKey, studio, uploadId, slowTimer;
+  const own = () => Boolean(studio && round.ticket);
+  const requestId = () =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+      v.toString(16).padStart(2, "0"),
+    ).join("");
   let book,
     round,
     match,
@@ -30,7 +35,17 @@
       const r = JSON.parse(sessionStorage.getItem(storageKey));
       if (
         !r ||
-        !["quiz", "darkroom", "result"].includes(r.page) ||
+        !["home", "quiz", "darkroom", "result"].includes(r.page) ||
+        (r.page === "home" && !r.ticket && !r.pending) ||
+        (r.pending &&
+          (!studio ||
+            !/^[a-f0-9]{32}$/.test(r.pending.id) ||
+            !["", "M", "F"].includes(r.pending.cut))) ||
+        (r.ticket &&
+          (!studio ||
+            !/^[a-f0-9]{32}$/.test(r.ticket) ||
+            !["", "M", "F"].includes(r.cut))) ||
+        (book.album && r.job) ||
         (r.page === "darkroom" && !book.album) ||
         !Array.isArray(r.answers) ||
         !Number.isInteger(r.step) ||
@@ -44,7 +59,10 @@
         )
       )
         return empty();
-      if ((r.page !== "quiz" || r.editing) && !matchTrip(book, r.answers))
+      if (
+        (["darkroom", "result"].includes(r.page) || r.editing) &&
+        !matchTrip(book, r.answers, r.cut)
+      )
         return empty();
       return r;
     } catch {
@@ -66,7 +84,19 @@
     next.src = src;
   }
   function page(id) {
+    clearTimeout(slowTimer);
     round.page = id;
+    if (studio) {
+      document.body.classList.toggle("personal", own());
+      $("forget").hidden = !own();
+      $("swapPhoto").hidden = !own();
+      $("restart").textContent = own() ? "用这张重测" : "再测一次";
+      $("upload").querySelector("span").textContent = own()
+        ? "继续答题"
+        : "用自拍出发";
+      $("start").textContent = own() ? "换一张自拍" : "用示例人物体验";
+      $("footnote").hidden = false;
+    }
     for (const part of ["home", "quiz", "darkroom", "result"])
       $(part).hidden = part !== id;
     window.scrollTo(0, 0);
@@ -110,6 +140,119 @@
     $("editHint").textContent =
       "点一站就能改。改选后会重新匹配海报，其他答案都会保留。";
     $("classicVersion").hidden = !!book.pictures;
+    if (!book.selfie) return;
+    studio = new TripPortrait(book.selfie, api, showStage);
+    document.body.classList.add("has-studio");
+    $("upload").hidden = false;
+    $("start").className = "sampleLink";
+    $("lead").replaceChildren(
+      "用一张自拍，走进这趟旅行。",
+      document.createElement("br"),
+      "你答题时，我们把你画进故事里。",
+    );
+    $("pace").textContent = "12 道情境题  ·  约 1 分钟  ·  答完揭晓";
+    $("guideRules").textContent =
+      "确认上传后就能开始答题，人物会同时绘制。答完一起揭晓你的称号、五界搭档和旅行海报。换景、换造型和改答案都能沿用这次的人物。";
+    const cloud = book.selfie.provider === "seedream55-travel";
+    $("policy").textContent = cloud
+      ? "确认后，本站将单人照裁切发送至火山方舟绘制人物，服务商按其规则处理。每次新上传预占一次额度，失败不自动重试。本站不保存原照，人物暂存 30 分钟。"
+      : "照片只在这台电脑处理，不保存原照。人物保留 30 分钟，点「玩法」可提前清除。";
+    $("privacyRules").textContent =
+      $("policy").textContent + " 答案只在本标签页暂存。试装海报仅供内部体验。";
+    $("photoTitle").textContent = "给旅途留张自拍";
+    // 支持能在本机解码 HEIC 的系统相册，发送前一律转换为 JPEG。
+    $("file").accept = "image/jpeg,image/png,image/webp,image/heic,image/heif";
+    $("lookNote").textContent = "选一张只有你、五官和头发清晰的正面照。";
+    $("cameraIcon").removeAttribute("hidden");
+    $("range").hidden = false;
+    $("submit").textContent = "上传并开始答题";
+    $("cancel").textContent = "返回";
+  }
+
+  function clearArtwork() {
+    $("poster").removeAttribute("src");
+    $("poster").alt = "";
+    $("poster").hidden = true;
+    $("looks").replaceChildren();
+    $("save").removeAttribute("href");
+    $("save").setAttribute("aria-disabled", "true");
+    $("share").hidden = true;
+  }
+
+  function unavailable(stage) {
+    painting++;
+    page("darkroom");
+    $("printTitle").textContent = "答卷已保留";
+    $("printNote").textContent =
+      stage === "expired"
+        ? "这次的人物已清除。选一张自拍，直接取回你的专属海报。"
+        : "这张照片没能画好。换张清楚的正面照，就能直接揭晓。";
+    $("printNote").hidden = $("late").hidden = false;
+    $("again").hidden = true;
+  }
+
+  function showStage(stage) {
+    const text = {
+      ready: "人物已就绪",
+      failed: "请更换自拍",
+      expired: "人物已过期",
+      offline: "正在恢复连接",
+    };
+    $("footnote").textContent = text[stage] || "正在绘制人物";
+    $("footnote").className = stage === "ready" ? "finished" : "ongoing";
+    const lost = stage === "expired" || stage === "failed";
+    $("reshoot").hidden = !lost;
+    if (lost) {
+      clearArtwork();
+      if (round.page === "result" || round.page === "darkroom")
+        unavailable(stage);
+    }
+  }
+
+  function openRoll() {
+    if (sendBusy || locked) return;
+    if (round.pending) return resumeUpload();
+    $("portrait").reset();
+    resetFile();
+    $("warning").hidden = true;
+    $("submit").textContent =
+      round.answers.length === 12
+        ? "上传并揭晓海报"
+        : round.answers.length
+          ? "上传并继续答题"
+          : "上传并开始答题";
+    if (round.cut) $("portrait").elements.namedItem("cut").value = round.cut;
+    $("studio").showModal();
+    $("studio").scrollTop = 0;
+  }
+
+  async function leavePortrait(sample = false) {
+    if (!own() || sendBusy || locked) return;
+    sendBusy = true;
+    const note = sample ? $("printNote") : $("privacyRules");
+    try {
+      await studio.remove();
+      painting++;
+      $("rules").close();
+      $("answers").close();
+      clearArtwork();
+      $("reshoot").hidden = true;
+      $("footnote").className = "";
+      $("footnote").textContent = "鸿蒙智行";
+      const answers = round.answers;
+      round = empty();
+      if (sample) {
+        round.answers = answers;
+        round.step = 11;
+        result(true);
+      } else enter();
+    } catch {
+      note.hidden = false;
+      note.textContent =
+        "还没有收到删除回执。请检查连接后重试，人物也会自动过期。";
+    } finally {
+      sendBusy = false;
+    }
   }
   function question() {
     const i = round.step,
@@ -156,23 +299,42 @@
           for (const opt of $("options").children)
             opt.setAttribute("aria-pressed", opt === button);
           round.answers[i] = code;
-          if (!round.editing) keep();
-          setTimeout(() => {
-            locked = false;
-            if (round.editing || i === book.questions.length - 1) {
-              const changed = round.editing && round.before !== code;
-              if (changed) {
-                round.job = null;
-                round.selected = null;
-                delete round.frame;
-                delete round.poses;
+          if (
+            own() &&
+            ((!round.editing && i === 11) ||
+              (round.editing && round.before !== code))
+          ) {
+            // 按下最后一个答案立即合成，复用选项反馈及盖章动画的这段时间。
+            const next = matchTrip(book, round.answers, round.cut);
+            if (!["expired", "failed"].includes(studio.ticket.stage))
+              studio
+                .print([next.profile, next.frame, next.look].join("-"))
+                .catch(() => {});
+            round.page = "darkroom";
+            delete round.frame;
+            delete round.poses;
+            round.selected = null;
+            keep();
+          } else if (!round.editing) keep();
+          setTimeout(
+            () => {
+              locked = false;
+              if (round.editing || i === book.questions.length - 1) {
+                const changed = round.editing && round.before !== code;
+                if (changed) {
+                  round.job = null;
+                  round.selected = null;
+                  delete round.frame;
+                  delete round.poses;
+                }
+                result(!round.editing || changed);
+              } else {
+                round.step++;
+                question();
               }
-              result(!round.editing || changed);
-            } else {
-              round.step++;
-              question();
-            }
-          }, 260);
+            },
+            own() && (i === 11 || round.editing) ? 65 : 260,
+          );
         };
         return button;
       }),
@@ -198,15 +360,25 @@
       activeFrame() === match.frame
         ? match.look
         : profile().preferred[activeFrame()];
-    return [...new Set([first, ...book.locations[locationId()].looks])];
+    const list = [...new Set([first, ...book.locations[locationId()].looks])];
+    if (own() && round.cut)
+      return [
+        ...list.filter((k) => k.startsWith(round.cut)),
+        ...list.filter((k) => !k.startsWith(round.cut)),
+      ];
+    return list;
   };
   const key = () => [match.profile, activeFrame(), round.selected].join("-");
   const customized = () =>
     book.album &&
     (activeFrame() !== match.frame || round.selected !== match.look);
   function result(reveal = false) {
+    if (own() && ["expired", "failed"].includes(studio.ticket.stage)) {
+      unavailable(studio.ticket.stage);
+      return;
+    }
     round.editing = false;
-    match = matchTrip(book, round.answers);
+    match = matchTrip(book, round.answers, round.cut);
     if (!match) return question();
     const p = profile();
     if (!released() || book.pictures) round.job = null;
@@ -281,6 +453,11 @@
       $("vehicle").append(color);
     }
     $("locations").hidden = !book.album;
+    if (book.album)
+      $("looks").setAttribute(
+        "aria-label",
+        own() ? "切换我的造型" : "切换示例造型",
+      );
     if (book.album) {
       $("locations").replaceChildren(
         ...p.scenes.map((code, index) => {
@@ -312,7 +489,7 @@
         if (book.album) {
           const img = new Image();
           img.alt = "";
-          img.src = picture(look);
+          if (!own()) img.src = picture(look);
           b.append(img, book.actions[look]);
           b.title = book.outfits[look] + " · " + book.actions[look];
           b.setAttribute("aria-label", b.title);
@@ -348,7 +525,7 @@
       id = key(),
       poster = $("poster"),
       save = $("save");
-    const src =
+    let src =
       url ||
       (book.pictures
         ? picture(id)
@@ -420,6 +597,23 @@
     save.removeAttribute("href");
     save.setAttribute("aria-disabled", "true");
     // 印章和海报下载同时开始。首次揭晓前隐藏标题、车型和换装按钮。
+    $("late").hidden = true;
+    $("printNote").hidden = true;
+    $("printTitle").textContent = "正在冲印你的旅行海报";
+    if (own() && intro) {
+      slowTimer = setTimeout(() => {
+        if (turn !== painting || round.page !== "darkroom") return;
+        $("printNote").textContent = "答卷已留好，人物完成后会自动揭晓。";
+        $("printNote").hidden = false;
+        slowTimer = setTimeout(() => {
+          if (turn !== painting || round.page !== "darkroom") return;
+          $("printNote").textContent =
+            "人物还在绘制，你可以继续等。改用示例人物会清除这次的自拍任务。";
+          $("again").hidden = true;
+          $("late").hidden = false;
+        }, 8500);
+      }, 1600);
+    }
     const printed =
       intro && $("darkroom").getAnimations
         ? Promise.all(
@@ -436,15 +630,26 @@
     };
     const image = new Image();
     // 网络慢时也可以回看结果和手动重试。迟到的旧图不得覆盖新选择。
-    const failed = () => {
+    const failed = (err) => {
       if (turn !== painting) return;
+      clearTimeout(slowTimer);
+      if (own() && intro) {
+        $("printTitle").textContent = "答卷已保留";
+        $("printNote").textContent = err?.status
+          ? err.message
+          : "暂时没能取到海报，可用同一份答卷继续。";
+        $("printNote").hidden = false;
+        $("again").hidden = [404, 422].includes(err?.status);
+        $("late").hidden = false;
+        return;
+      }
       uncover();
       $("develop").textContent = "海报暂时没能加载，称号已经保留";
       $("mount").setAttribute("aria-busy", "false");
       $("reloadPic").hidden = false;
       $("reloadPic").onclick = () => paint(url);
     };
-    const timeout = intro ? setTimeout(failed, 10000) : null;
+    const timeout = intro && !own() ? setTimeout(failed, 10000) : null;
     image.onload = async () => {
       clearTimeout(timeout);
       if (printed) await printed;
@@ -462,7 +667,10 @@
           : [setting]),
         ...(sceneOnly()
           ? ["风景海报"]
-          : [book.outfits[round.selected], url ? "自拍合照" : "示例人物"]),
+          : [
+              book.outfits[round.selected],
+              own() || url ? "自拍合照" : "示例人物",
+            ]),
       ].join("，");
       $("develop").hidden = true;
       $("mount").setAttribute("aria-busy", "false");
@@ -480,28 +688,51 @@
       save.setAttribute("aria-disabled", "false");
       $("share").hidden =
         proofOnly() || !navigator.canShare || !navigator.share;
-      $("tip").textContent = url
-        ? "合照保留 24 小时，记得及时保存"
-        : book.album
-          ? "旅行新刊 · 虚构人物，仅供内部试装"
-          : sceneOnly()
-            ? "这款车的合照还在准备，先收下这张风景版吧"
-            : proofOnly()
-              ? "本地试样 · 车色待审，仅供内部体验"
-              : "这是示例人物，长按海报也能保存";
+      $("tip").textContent = own()
+        ? "自拍合照 · 仅供内部试装，请及时保存"
+        : url
+          ? "合照保留 24 小时，记得及时保存"
+          : book.album
+            ? "旅行新刊 · 虚构人物，仅供内部试装"
+            : sceneOnly()
+              ? "这款车的合照还在准备，先收下这张风景版吧"
+              : proofOnly()
+                ? "本地试样 · 车色待审，仅供内部体验"
+                : "这是示例人物，长按海报也能保存";
       uncover();
+      if (own()) {
+        for (const button of $("looks").children) {
+          const thumb = button.querySelector("img");
+          if (!thumb.hasAttribute("src"))
+            thumb.src = studio.thumbnail(button.value);
+        }
+      }
       bounce(image);
     };
     image.onerror = () => {
       clearTimeout(timeout);
       failed();
     };
-    image.src = src;
+    if (own()) {
+      studio.print(id).then((address) => {
+        if (turn !== painting) return;
+        src = address;
+        image.src = address;
+      }, failed);
+    } else image.src = src;
   }
 
+  $("upload").onclick = () => (own() ? question() : openRoll());
+  $("swapPhoto").onclick =
+    $("newShot").onclick =
+    $("reshoot").onclick =
+      openRoll;
+  $("forget").onclick = () => leavePortrait();
+  $("sampleInstead").onclick = () => leavePortrait(true);
+  $("again").onclick = () => result(true);
   $("help").onclick = () => $("rules").showModal();
   $("got").onclick = () => $("rules").close();
-  $("start").onclick = question;
+  $("start").onclick = () => (own() ? openRoll() : question());
   $("back").onclick = () => {
     if (locked) return;
     if (round.editing) return result();
@@ -546,7 +777,9 @@
       return;
     clearTimeout(timer);
     painting++;
-    round = empty();
+    round = own()
+      ? { ...empty(), ticket: round.ticket, cut: round.cut }
+      : empty();
     question();
   };
   $("share").onclick = async () => {
@@ -570,6 +803,7 @@
   }
   function resetFile() {
     fileData = null;
+    uploadId = null;
     $("selfie").removeAttribute("src");
     $("selfie").hidden = true;
     $("agree").checked = false;
@@ -593,6 +827,7 @@
     if (sendBusy) e.preventDefault();
   };
   $("studio").onclose = () => {
+    if ($("studio").open) return;
     $("portrait").reset();
     resetFile();
   };
@@ -607,17 +842,23 @@
       img.src = url;
       await img.decode();
       if ($("file").files[0] !== file || !$("studio").open) return;
-      const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const scale = Math.min(
+        1,
+        1600 / Math.max(img.naturalWidth, img.naturalHeight),
+      );
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       fileData = canvas.toDataURL("image/jpeg", 0.92);
+      canvas.width = canvas.height = 0;
+      uploadId = requestId();
       $("selfie").src = fileData;
       $("selfie").hidden = false;
       $("pickLabel").textContent = "更换照片";
       ready();
     } catch {
+      if ($("file").files[0] !== file || !$("studio").open) return;
       $("warning").hidden = false;
       $("warning").textContent = "照片读取失败，请选择 JPG、PNG 或 WebP";
     } finally {
@@ -705,19 +946,84 @@
     }
   }
   $("recover").onclick = create;
+  async function adopt(ticket, cut) {
+    if (ticket.id !== round.pending.id) throw new Error("上传回执不匹配");
+    if (own() && round.ticket !== ticket.id) await studio.remove(round.ticket);
+    painting++;
+    clearArtwork();
+    const { answers, step } = round;
+    round = { ...empty(), answers, step, ticket: ticket.id, cut };
+    studio.use(ticket);
+    $("studio").close();
+    $("loading").hidden = true;
+    if (answers.length === 12) result(true);
+    else question();
+  }
+
+  // 浏览器在确认和回执之间刷新时，继续查原编号。照片不进入 sessionStorage。
+  async function resumeUpload() {
+    if (sendBusy) return;
+    sendBusy = true;
+    const pending = round.pending;
+    const loading = $("loading");
+    loading.hidden = false;
+    loading.textContent = "正在找回这次上传…";
+    try {
+      const lookup = () => studio.lookup(pending.id);
+      const ticket = await lookup().catch(async (err) => {
+        if (err.status !== 404) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        return lookup();
+      });
+      await adopt(ticket, pending.cut);
+    } catch (err) {
+      if (err.status === 404) {
+        delete round.pending;
+        keep();
+        restorePage();
+        sendBusy = false;
+        openRoll();
+        $("warning").textContent = "没有找到这次上传，请重新选择照片。";
+        $("warning").hidden = false;
+        return;
+      }
+      loading.textContent = "这次上传的回执还没到。";
+      const retry = document.createElement("button");
+      retry.textContent = "查询进度";
+      retry.onclick = resumeUpload;
+      loading.append(retry);
+    } finally {
+      sendBusy = false;
+    }
+  }
+
   $("portrait").onsubmit = async (e) => {
     e.preventDefault();
-    if (!canDraw() || sendBusy || !fileData || !$("agree").checked || round.job)
+    if (
+      (!studio && !canDraw()) ||
+      sendBusy ||
+      !fileData ||
+      !$("agree").checked ||
+      round.job
+    )
       return;
     sendBusy = true;
-    $("submit").textContent = "正在上传…";
+    const label = $("submit").textContent;
+    $("warning").hidden = true;
+    $("range").disabled = true;
+    $("submit").textContent = "正在检查照片…";
     $("file").disabled = $("cancel").disabled = $("agree").disabled = true;
     ready();
     try {
-      const request_id = Array.from(
-        crypto.getRandomValues(new Uint8Array(16)),
-        (v) => v.toString(16).padStart(2, "0"),
-      ).join("");
+      const request_id = uploadId;
+      if (studio) {
+        const cut = $("portrait").elements.namedItem("cut").value;
+        round.pending = { id: request_id, cut };
+        keep();
+        const ticket = await studio.submit(fileData, request_id);
+        await adopt(ticket, cut);
+        return;
+      }
       const consent = book.consent;
       const { photo_id } = await api("/road/photos", {
         image: fileData,
@@ -728,17 +1034,38 @@
       $("studio").close();
       await create();
     } catch (err) {
+      if (studio && round.pending) {
+        if (!err.status || err.status >= 500) {
+          $("studio").close();
+          for (const part of ["home", "quiz", "darkroom", "result"])
+            $(part).hidden = true;
+          // 延后一帧。刷新时旧文档会停止，不会跟新文档同时查询回执。
+          requestAnimationFrame(resumeUpload);
+          return;
+        }
+        delete round.pending;
+        keep();
+      }
       $("warning").hidden = false;
       $("warning").textContent = err.status
         ? err.message
         : "上传未完成，请检查网络再试。";
     } finally {
       sendBusy = false;
-      $("submit").textContent = "确认上传并生成";
+      $("range").disabled = false;
+      $("submit").textContent = label;
       $("file").disabled = $("cancel").disabled = $("agree").disabled = false;
       ready();
     }
   };
+  function restorePage() {
+    if (own()) studio.use({ id: round.ticket });
+    $("loading").hidden = true;
+    if (round.page === "darkroom") result(true);
+    else if (round.page === "result") result(own());
+    else if (round.page === "quiz") question();
+    else enter();
+  }
   async function begin() {
     try {
       const classic =
@@ -746,14 +1073,15 @@
       book =
         window.tripBook ||
         (await api(classic ? "/road/classic-book" : "/road/book"));
-      storageKey = book.album ? "hima.trip.3.1" : "hima.trip.2";
+      storageKey = book.selfie
+        ? "hima.trip.selfie.1"
+        : book.album
+          ? "hima.trip.3.1"
+          : "hima.trip.2";
       setIssue();
       round = recover();
-      $("loading").hidden = true;
-      if (round.page === "darkroom") result(true);
-      else if (round.page === "result") result();
-      else if (round.page === "quiz") question();
-      else enter();
+      if (round.pending) await resumeUpload();
+      else restorePage();
     } catch {
       $("loading").hidden = false;
       $("loading").textContent = "车票没能加载。";
