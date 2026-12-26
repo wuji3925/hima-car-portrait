@@ -33,14 +33,14 @@
         <div class="stack">
           <figure class="print">
             <img id="cover" alt="云海上空一头鲸跃出霞光，卡通旅人倚在墨岭绿的享界 G9 旁">
-            <figcaption><span><svg><use href="#pin"/></svg>云海鲸游</span><i></i>SCENE &nbsp; / &nbsp; 09</figcaption>
+            <figcaption><span><svg><use href="#pin"/></svg><span id="coverPlace">云海鲸游</span></span><i></i><span id="coverIssue">SCENE &nbsp; / &nbsp; 09</span></figcaption>
           </figure>
           <svg class="stamp" aria-hidden="true"><use href="#stamp"/></svg>
         </div>
         <div class="intro">
-          <p class="eyebrow"><svg><use href="#spark"/></svg> 五界同行 <i></i> VOL. 02</p>
+          <p class="eyebrow"><svg><use href="#spark"/></svg> 五界同行 <i></i> <span id="volume">VOL. 02</span></p>
           <h1 tabindex="-1">测测你的<wbr><em>旅行人格</em></h1>
-          <p class="lead">问界、智界、享界、尊界、尚界，谁和你最合拍？<br>用一天的奇遇，换一张有你称号的旅行海报。</p>
+          <p class="lead" id="lead">问界、智界、享界、尊界、尚界，谁和你最合拍？<br>用一天的奇遇，换一张有你称号的旅行海报。</p>
           <button id="start" class="primary">出发，去测试 <svg><use href="#arrow"/></svg></button>
           <p class="note">12 道情境题 <span>·</span> 约 1 分钟 <span>·</span> 无需上传照片</p>
         </div>
@@ -52,13 +52,14 @@
           <strong><span id="num"></span> / 12</strong>
         </div>
         <div class="layout" id="turn">
-          <figure class="print scene">
+          <figure class="print scene" id="scenePrint">
             <img id="scene" alt="">
             <figcaption><span><svg><use href="#pin"/></svg><span id="where"></span></span><i></i><span id="stop"></span></figcaption>
           </figure>
           <div class="copy">
             <p class="eyebrow" id="chapter"></p>
             <h2 id="question" tabindex="-1"></h2>
+            <p id="hint" hidden></p>
             <div id="options"></div>
           </div>
         </div>
@@ -71,6 +72,7 @@
               <span id="develop" role="status">正在冲印你的旅行海报…</span>
               <button class="secondary" id="reloadPic" hidden>再冲印一次</button>
             </div>
+            <div id="locations" role="group" aria-label="切换取景" hidden></div>
             <div id="looks" role="group" aria-label="选择示例人物造型"></div>
           </div>
           <div class="summary">
@@ -108,14 +110,15 @@
   </div>
   <dialog id="rules" aria-labelledby="ruleTitle">
     <h2 id="ruleTitle">关于这趟旅行</h2>
-    <p>12 道题，跟着第一感觉选。五个品牌，22 个旅行称号，每种都有一辆合拍的车。途中随时可以回头，答完也能只改一题。</p>
-    <p>答案只在当前标签页暂存和计分。重新测试会清除这一轮选择。人物海报默认使用示例造型，部分车型可领取风景海报。保存时不会附上逐题答案。</p>
+    <p id="guideRules">12 道题，跟着第一感觉选。五个品牌，22 个旅行称号，每种都有一辆合拍的车。途中随时可以回头，答完也能只改一题。</p>
+    <p id="privacyRules">答案只在当前标签页暂存和计分。重新测试会清除这一轮选择。人物海报默认使用示例造型，部分车型可领取风景海报。保存时不会附上逐题答案。</p>
     <p>这是一次想象中的旅行，结果随当下的选择变化，不用于心理评估或购车决策。</p>
+    <a href="/road?classic=1" id="classicVersion" hidden>打开经典版</a>
     <button class="primary" id="got">知道了</button>
   </dialog>
   <dialog id="answers" aria-labelledby="answerTitle">
     <h2 id="answerTitle">翻看这趟旅行</h2>
-    <p>点任意一站，改选后直接看新海报。</p>
+    <p id="editHint">点任意一站，改选后直接看新海报。</p>
     <div id="stops"></div>
     <button class="secondary wide" id="keepTrip">保留当前结果</button>
   </dialog>

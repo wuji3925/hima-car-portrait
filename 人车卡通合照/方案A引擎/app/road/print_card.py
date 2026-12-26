@@ -58,18 +58,22 @@ def frame_photo(photo, book, choice, sample):
     d.text((264, 71), "旅行人格照相馆", fill=INK, font=font(38, "bold"), anchor="lm")
     caption = {"proof": "内部试样  ·  车色待审", "scene": "风景版  ·  五界之旅"}.get(
         choice.get("edition"), "ON THE ROAD    /    VOL. 02")
+    if book.get("album"):
+        caption = "新刊 03  ·  内部试装" + ("  ·  车色待审" if choice["pending"] else "")
     d.text((1268, 75), caption, fill=RED, font=font(32, "bold"), anchor="rm")
     card.paste(photo, (34, 138))
     d.text((62, 1147), "我的旅行人格", font=font(37, "bold"), fill=RED, anchor="lm")
     d.text((53, 1265), profile["title"], font=font(126, "title"), fill=INK, anchor="lm")
-    d.text((62, 1396), profile["quote"], font=font(45), fill=INK, anchor="lm")
+    quote = profile["quotes"][choice["frame"]] if book.get("album") else profile["quote"]
+    d.text((62, 1396), quote, font=font(45), fill=INK, anchor="lm")
     stamp(d, 1110, 1235, f"NO. {number:02d}")
     for x in range(44, 1275, 24):
         d.line((x, 1465, x+12, 1465), fill="#a39f8e", width=3)
     for x, caption, value in [
             (60, label, model if choice.get("edition") == "scene" else model + " · " + choice["color"]),
-            (676, "目的地", choice["background"]),
-            (1000, "示例造型" if sample else "我的造型", outfit)]:
+            (676, choice.get("place", "目的地"), choice["background"]),
+            (1000, book["actions"][choice["look"]] if book.get("album")
+             else ("示例造型" if sample else "我的造型"), outfit)]:
         d.text((x, 1520), caption, font=font(33), fill="#5a6a68", anchor="lm")
         size = 39
         while d.textlength(value, font=font(size, "bold")) > (590 if x == 60 else 300):

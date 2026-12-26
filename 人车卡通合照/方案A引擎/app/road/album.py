@@ -1,0 +1,134 @@
+"""五界 × 旅行新刊。只在本机校样及离线包中使用虚构整人，不接自拍。"""
+import copy
+import json
+from functools import lru_cache
+
+import build_manifest as mf
+import labeling
+from lookbook import catalog
+from lookbook.book import Book
+from . import BOOK, ROOT, frame_photo, webp
+
+
+def build_book():
+    issue = json.loads((ROOT / "new_issue.json").read_text(encoding="utf-8"))
+    index = catalog.read_index()
+    scenes, models = index["scenes"], index["looks"]
+    hero, phrases = issue["places"], issue["actions"]
+    if scenes.keys() != hero.keys() or models.keys() != phrases.keys():
+        raise ValueError("新刊选项与源索引不一致")
+    if issue["routes"].keys() != BOOK["profiles"].keys():
+        raise ValueError("车型与目的地清单不一致")
+    # 沿用原十道计分题的选项语义。原第 8 题换成动作图选，取景与动作依次排在最后。
+    numbers = [i for i, q in enumerate(BOOK["questions"], 1) if not q.get("axis")]
+    renumber = {n: i for i, n in enumerate(numbers, 1)}
+    questions = issue["questions"]
+    if len(questions) != len(numbers) or len({q["scene"] for q in questions}) != len(numbers):
+        raise ValueError("每一站需要一个独立的场景")
+    for q, n in zip(questions, numbers, strict=True):
+        original = BOOK["questions"][n - 1]["options"]
+        if q["scene"] not in scenes or [(v[0], v[2]) for v in q["options"]] != [(v[0], v[2]) for v in original]:
+            raise ValueError("新刊场景或选项所代表的偏好与原题不符")
+    questions.extend([
+        dict(axis="frame", when="最后一站", question="这张旅行合影，你想在哪儿拍？"),
+        dict(axis="pose", when="按下快门", question="这一张，想怎么入镜？"),
+    ])
+    locations = {}
+    for key, scene in scenes.items():
+        looks = [scene["hero"]["look"], *scene["also"]]
+        if len(looks) != len(set(looks)) or not set(looks) <= models.keys():
+            raise ValueError("新刊推荐造型不完整")
+        locations[key] = {k: scene[k] for k in ("place", "subject", "title", "kind")}
+        locations[key].update(looks=looks, prompt=hero[key])
+    profiles = copy.deepcopy(BOOK["profiles"])
+    for code, p in profiles.items():
+        p["signals"] = "".join(p["signals"][i - 1] for i in numbers) + "--"
+        for field in ("keys", "focus"):
+            if field in p:
+                p[field] = [renumber[n] for n in p[field]]
+        del p["pair"], p["first"]
+        routes = issue["routes"][code]
+        p["scenes"], p["preferred"], p["quotes"] = map(list, zip(*routes, strict=True))
+        if len(routes) != 2 or len(set(p["scenes"])) != 2 or any(
+                look not in locations[scene]["looks"] or not quote or len(quote) > 26
+                for scene, look, quote in routes):
+            raise ValueError("请为两条路线选择各自的推荐动作")
+        del p["quote"]
+    return dict(version=issue["version"], album=True, proof=True, consent=None, released=[],
+                cover=issue["cover"], questions=questions, profiles=profiles, locations=locations,
+                scenery=list(locations), outfits={k: v["name"] for k, v in models.items()},
+                actions={k: v["action"] for k, v in models.items()}, phrases=phrases)
+
+
+ALBUM = build_book()
+
+
+def combinations():
+    for key, p in ALBUM["profiles"].items():
+        for frame, scene in enumerate(p["scenes"]):
+            for look in ALBUM["locations"][scene]["looks"]:
+                yield f"{key}-{frame}-{look}", (key, frame, look)
+
+
+CHOICES = dict(combinations())
+
+
+@lru_cache(maxsize=1)
+def studio(version):
+    book = Book(allow_unreviewed=True)
+    if version != book.manifest["generated_at"]:
+        raise ValueError("新刊素材版本已变化")
+    return book
+
+
+def photograph(key, manifest):
+    if key not in CHOICES:
+        raise ValueError("请重新选择旅行场景与动作")
+    code, frame, look = CHOICES[key]
+    p = ALBUM["profiles"][code]
+    scene, color = p["scenes"][frame], p["colors"][frame]
+    book = studio(manifest["generated_at"])
+    result = book.render(scene, look, p["id"], color, signed=False)
+    report = book.verify(result)
+    return result, report
+
+
+def render(key, manifest):
+    photo, report = photograph(key, manifest)
+    combo = photo.combo
+    spot = ALBUM["locations"][combo["background"]]
+    variant = manifest["vehicles"][combo["model_id"]]["variants"][combo["color"]]
+    choice = dict(road=key, edition="album", frame=CHOICES[key][1], color=combo["color"], look=combo["look"],
+                  background=spot["subject"], place=spot["place"], pending=not variant["accepted"])
+    card = frame_photo(photo.image, ALBUM, choice, sample=True)
+    data = {**combo, "trip": key, "portrait": "template", "poster_canvas": card.size,
+            "action": ALBUM["actions"][combo["look"]], "place": spot["place"]}
+    meta = labeling.build_metadata(data, ALBUM["version"])
+    meta.update(AIGC_Pipeline="旅行新刊虚构人物、插画空景和车型母版分层合成",
+                AIGC_Disclaimer="内部试装，场景与造型待审" + ("，车色待审" if choice["pending"] else ""),
+                AIGC_Preview="1")
+    return card, meta, report
+
+
+def cues():
+    return ["cover", *ALBUM["locations"], *ALBUM["outfits"]]
+
+
+@lru_cache(maxsize=25)
+def illustration(name, version):
+    book = studio(version)
+    if name == "cover":
+        photo, _ = photograph(ALBUM["cover"], book.manifest)
+        return webp(photo.image, 1200)
+    if name in ALBUM["locations"]:
+        return webp(book.scene(name)[0], 920, 86)
+    if name in ALBUM["outfits"]:
+        # 直接用成片的人物图层作选项，不把真人参考或身体素材发送给模型。
+        import io
+        from PIL import Image
+        image = book.subject(name)[0].copy()
+        image.thumbnail((220, 300), Image.Resampling.LANCZOS)
+        stream = io.BytesIO()
+        image.save(stream, "WEBP", quality=89)
+        return stream.getvalue()
+    raise ValueError("新刊没有这张图")

@@ -1,17 +1,15 @@
-// 以真实题号描述偏好，入镜（8）和取景（12）不参与车型计分。
-// 同分依次看命中题数、返程评语、出发动机、选路等，不使用目录顺序或随机数。
-const priority = [11, 1, 3, 10, 5, 2, 6, 4, 7, 9];
-
-function matchTrip(book, answers) {
-  if (!Array.isArray(answers) || answers.length !== book.questions.length)
-    return null;
+// 新刊调整了取景和题序，沿用经典版的十项偏好。入镜动作与取景不参与车型计分。
+// 同分依次看命中题数、同行评语、出发动机、选路等，不使用目录顺序或随机数。
+function rankTrip(book, answers) {
+  const priority = book.album
+    ? [10, 1, 3, 9, 5, 2, 6, 4, 7, 8]
+    : [11, 1, 3, 10, 5, 2, 6, 4, 7, 9];
   const chosen = [];
-  const styling = {};
-  for (const [i, q] of book.questions.entries()) {
-    const option = q.options.find(([code]) => code === answers[i]);
-    if (!option) return null;
-    chosen[i + 1] = option;
-    if (q.axis) styling[q.axis] = q.options.indexOf(option);
+  for (const n of priority) {
+    chosen[n] = book.questions[n - 1].options.find(
+      ([value]) => value === answers[n - 1],
+    );
+    if (!chosen[n]) return null;
   }
   let winner = null;
   for (const [code, p] of Object.entries(book.profiles)) {
@@ -45,11 +43,64 @@ function matchTrip(book, answers) {
   ].slice(0, 3);
   return {
     profile: code,
-    frame: styling.frame,
-    style: styling.style,
     evidence,
     traces: evidence.map((n) => chosen[n][3]),
     labels: evidence.map((n) => chosen[n][2]),
   };
 }
+
+// 新刊只给出该称号的两条路线。动作取自所选空景的原配推荐，首项按车型定制。
+function tripQuestion(book, answers, index) {
+  const q = book.questions[index];
+  if (!book.album || !q?.axis) return q;
+  const score = rankTrip(book, answers);
+  if (!score) return null;
+  const p = book.profiles[score.profile];
+  if (q.axis === "frame")
+    return {
+      ...q,
+      options: p.scenes.map((key) => {
+        const loc = book.locations[key];
+        return [key, loc.prompt, loc.place + " · " + loc.subject];
+      }),
+    };
+  const scene = answers[10],
+    frame = p.scenes.indexOf(scene);
+  if (frame < 0) return null;
+  const looks = [
+    ...new Set([p.preferred[frame], ...book.locations[scene].looks]),
+  ];
+  return {
+    ...q,
+    scene,
+    options: looks.map((look) => [
+      look,
+      book.phrases[look],
+      book.actions[look],
+    ]),
+  };
+}
+
+function matchTrip(book, answers) {
+  if (!Array.isArray(answers) || answers.length !== book.questions.length)
+    return null;
+  const score = rankTrip(book, answers);
+  if (!score) return null;
+  if (book.album) {
+    const frame = book.profiles[score.profile].scenes.indexOf(answers[10]);
+    const look = answers[11];
+    if (frame < 0 || !book.locations[answers[10]].looks.includes(look))
+      return null;
+    return { ...score, frame, look };
+  }
+  for (const [i, q] of book.questions.entries()) {
+    if (!q.axis) continue;
+    const selected = q.options.findIndex(([v]) => v === answers[i]);
+    if (selected < 0) return null;
+    score[q.axis] = selected;
+  }
+  return score;
+}
+matchTrip.question = tripQuestion;
+matchTrip.rank = rankTrip;
 if (typeof module !== "undefined") module.exports = matchTrip;

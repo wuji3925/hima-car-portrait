@@ -138,6 +138,19 @@ def released_profiles(manifest):
         manifest["vehicles"][p["id"]]["variants"][color]["accepted"] for color in p["colors"])]
 
 
+@lru_cache(maxsize=16)
+def issue_card(key, version):
+    from . import album
+    with RENDERS:
+        manifest = mf.load_or_build()
+        if manifest["generated_at"] != version:
+            raise ValueError("请刷新新刊")
+        card, metadata, _ = album.render(key, manifest)
+        stream = io.BytesIO()
+        labeling.save_png(card, stream, metadata)
+        return stream.getvalue()
+
+
 def serve(handler, path, manifest, enabled):
     files = {"": ("index.html", "text/html"), "road.css": ("road.css", "text/css"),
              "match.js": ("match.js", "text/javascript"), "road.js": ("road.js", "text/javascript")}
@@ -149,11 +162,22 @@ def serve(handler, path, manifest, enabled):
     if name in files:
         filename, mime = files[name]
         return handler.send(200, mime + "; charset=utf-8", (ROOT / filename).read_bytes())
-    if name == "book":
+    if proof and name == "book":
+        from .album import ALBUM
+        return handler.json(200, ALBUM)
+    if name in ("book", "classic-book"):
         return handler.json(200, {**BOOK, "scenery": list(manifest["backgrounds"]),
                                   "consent": CONSENT if enabled else None, "proof": proof,
                                   "released": released_profiles(manifest)})
     try:
+        if proof and name.startswith("issue/"):
+            from . import album
+            asset = re.fullmatch(r"issue/([a-z0-9]{3}-[01]-[MF][0-9]{1,2})\.png", name)
+            cue = re.fullmatch(r"issue/(cover|[BFM][0-9]{1,2})\.webp", name)
+            if asset and asset[1] in album.CHOICES:
+                return handler.send(200, "image/png", issue_card(asset[1], manifest["generated_at"]))
+            if cue and cue[1] in album.cues():
+                return handler.send(200, "image/webp", album.illustration(cue[1], manifest["generated_at"]))
         sample = re.fullmatch(r"sample/([a-z0-9A-Z-]{8})\.png", name)
         if sample:
             return handler.send(200, "image/png", sample_bytes(sample[1], manifest["generated_at"], proof))

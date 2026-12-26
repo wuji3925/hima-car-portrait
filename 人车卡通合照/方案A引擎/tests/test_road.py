@@ -16,6 +16,7 @@ import build_manifest as mf
 import labeling
 import compose
 from app import road
+from app.road import album
 from generation import person
 import test_random_app as original
 
@@ -60,6 +61,69 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(set(road.BOOK["outfits"]), looks)
         for q in road.BOOK["questions"]:
             self.assertIn(q["scene"], backgrounds)
+
+    def test_issue_only_uses_registered_locations_and_actions(self):
+        manifest = mf.load_or_build()
+        book = album.ALBUM
+        source = album.catalog.read_index()
+        self.assertEqual(source["scope"], "preview-only")
+        self.assertEqual(set(book["locations"]), set(source["scenes"]))
+        self.assertEqual(set(book["outfits"]), set(source["looks"]))
+        self.assertEqual(set(book["profiles"]), set(road.BOOK["profiles"]))
+        self.assertEqual(len(album.CHOICES), 194)
+        self.assertIn(book["cover"], album.CHOICES)
+        self.assertIsNone(book["consent"])
+        self.assertEqual(book["released"], [])
+        self.assertTrue(book["proof"])
+        self.assertEqual(len(album.cues()), 25)
+        spots, poses, quotes = set(), set(), set()
+        for key, (code, frame, look) in album.CHOICES.items():
+            profile = book["profiles"][code]
+            self.assertEqual(profile["id"], road.BOOK["profiles"][code]["id"])
+            colors = manifest["vehicles"][profile["id"]]["variants"]
+            self.assertIn(profile["colors"][frame], colors)
+            scene = profile["scenes"][frame]
+            origin = source["scenes"][scene]
+            self.assertIn(look, [origin["hero"]["look"], *origin["also"]])
+            self.assertEqual(book["actions"][look], source["looks"][look]["action"])
+            spots.add(scene)
+            poses.add(look)
+            quotes.add(profile["quotes"][frame])
+            with self.assertRaises(ValueError):
+                road.choice_for(key, manifest, sample=True, proof=True)
+        self.assertEqual((len(spots), len(poses), len(quotes)), (12, 12, 44))
+        for key in ["r27-0-F7", "m06-0-M11", "g09-2-F6", "g09-0-../", "m06-1-F4"]:
+            with self.assertRaises(ValueError):
+                album.photograph(key, manifest)
+
+    def test_issue_finger_panel_ground_and_locked_pixels(self):
+        manifest = mf.load_or_build()
+        # 检查所有开门车型和两类倚车，并覆盖低位蹲拍、迈步、捧雪与回眸。
+        opening = {k for k, (_, _, look) in album.CHOICES.items() if look == "F11"}
+        self.assertEqual(len(opening), 4)
+        for key in sorted(opening | {"m06-0-M10", "s8d-1-M11", "z7t-1-M9",
+                                    "m09-0-M8", "m07-0-F8", "s8d-0-F7"}):
+            with self.subTest(key=key):
+                photo, report = album.photograph(key, manifest)
+                info = photo.combo
+                block = info["blocking"]
+                geometry = manifest["door_contact"]["anchors"][info["model_id"]]
+                floor = sum(geometry["frame"][1::2])
+                self.assertTrue(12 <= block["foot"] - floor <= 80)
+                if key in opening:
+                    left, top, right, bottom = geometry["front_handle"]
+                    x, y = block["finger"]
+                    self.assertTrue(left <= x < right and top <= y < bottom)
+                    self.assertTrue(.45 <= block["handle_visible"] < .99)
+                if info["look"] in ("M9", "M11"):
+                    left, right = geometry["rear_panel"]
+                    self.assertTrue(left <= block["hip_x"] <= right)
+                self.assertEqual(report["measurements"]["mismatched_pixels"], 0)
+                card, meta, _ = album.render(key, manifest)
+                self.assertEqual(meta["AIGC_Preview"], "1")
+                self.assertEqual(card.size, (1320, 1650))
+                self.assertEqual(card.crop((34, 138, 1286, 1077)).tobytes(),
+                                 photo.image.convert("RGB").tobytes())
 
     def test_source_preview_matches_v4_and_preserves_the_previous_pool(self):
         source = json.loads((mf.LOOKS / "动作与定位.json").read_text())
@@ -191,6 +255,49 @@ class RoadFlowTests(unittest.TestCase):
         self.server.road_review = False
         self.assertEqual(kind(), "scene")
 
+    @patch.object(app, "road_online", return_value=True)
+    def test_issue_is_local_only_and_has_no_generation_consent(self, online):
+        def get(path, headers=None):
+            req = urllib.request.Request(self.base + "/road/" + path, headers=headers or {})
+            with self.http.open(req) as response:
+                return response.read()
+
+        paths = ["issue/r27-0-F11.png", "issue/g09-1-F6.png", "issue/cover.webp",
+                 "issue/B22.webp", "issue/M10.webp"]
+        for only_local, headers in [(False, {}), (True, {"X-Forwarded-Host": "example.invalid"}),
+                                    (True, {"Host": "external.invalid"})]:
+            self.server.road_review = only_local
+            self.assertEqual(json.loads(get("book", headers))["version"], road.VERSION)
+            for path in paths:
+                with self.assertRaises(urllib.error.HTTPError) as err:
+                    get(path, headers)
+                self.assertEqual(err.exception.code, 404)
+        self.server.road_review = True
+        online.reset_mock()
+        self.assertEqual(json.loads(get("book")), album.ALBUM)
+        online.assert_not_called()
+        self.assertEqual(json.loads(get("classic-book"))["consent"], road.CONSENT)
+        for path in paths[2:]:
+            with Image.open(io.BytesIO(get(path))) as asset:
+                asset.load()
+                self.assertEqual(asset.format, "WEBP")
+        for path in paths[:2]:
+            meta = labeling.read_metadata(io.BytesIO(get(path)))
+            self.assertEqual(meta["AIGC_Preview"], "1")
+            info = json.loads(meta["AIGC_Combination"])
+            self.assertEqual(info["trip"], path[6:-4])
+            self.assertEqual(info["portrait"], "template")
+            self.assertNotIn("answers", info)
+            self.assertEqual(info["action"], album.ALBUM["actions"][info["look"]])
+            self.assertEqual("车色待审" in meta["AIGC_Disclaimer"], info["look"] == "F11")
+        for path in ["issue/B10.webp", "issue/M5.webp", "issue/m06-0-M11.png", "issue/../book"]:
+            with self.assertRaises(urllib.error.HTTPError) as err:
+                get(path)
+            self.assertEqual(err.exception.code, 404)
+        with app.connection() as db:
+            for table in ("photos", "jobs"):
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM " + table).fetchone()[0], 0)
+
     @patch.object(app, "road_online", return_value=False)
     def test_consent_photo_and_ownership(self, _):
         img = io.BytesIO()
@@ -212,6 +319,8 @@ class RoadFlowTests(unittest.TestCase):
             self.rejects("/road/tasks", {**request, "trip": "v68-0-F2"})
             self.server.road_review = True
             self.rejects("/road/tasks", {**request, "trip": "m06-1-F4"})
+            for key in ("g09-1-F6", "m06-0-M10", "r27-0-F11"):
+                self.rejects("/road/tasks", {**request, "trip": key})
             self.rejects("/road/tasks", {**request, "trip": "v68-1-F1", "proof": True})
             with app.connection() as db:
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0], 0)

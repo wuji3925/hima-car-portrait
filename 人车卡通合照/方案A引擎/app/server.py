@@ -210,7 +210,8 @@ class Handler(BaseHTTPRequestHandler):
         self.session = self.owner()
         path = urlsplit(self.path).path
         if path == "/road" or path.startswith("/road/"):
-            return road.serve(self, path, MANIFEST, path == "/road/book" and road_online())
+            return road.serve(self, path, MANIFEST, (path == "/road/classic-book" or
+                (path == "/road/book" and not road.local_review(self))) and road_online())
         static = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8")}

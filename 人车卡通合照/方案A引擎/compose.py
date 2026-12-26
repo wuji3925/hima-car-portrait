@@ -68,6 +68,25 @@ def _paste_alpha(canvas: Image.Image, layer: Image.Image, xy: tuple[int, int]) -
     return np.asarray(mask, dtype=np.uint8)
 
 
+def vehicle_layer(variant: dict) -> tuple[Image.Image, tuple[int, int]]:
+    """两条渲染路径共享同一次母版裁切与采样。调用方须先检查哈希与准入。"""
+    with Image.open(mf.resolve(variant["layer"])) as original:
+        car = original.convert("RGBA").crop(tuple(variant["source_box"]))
+    x, y, width, height = variant["draw_xywh"]
+    return car.resize((width, height), Image.Resampling.LANCZOS), (x, y)
+
+
+def background_layer(scene: dict) -> Image.Image:
+    """沿用原背景索引的亮度和饱和度，不对合成后的整图做调色。"""
+    with Image.open(mf.resolve(scene["file"])) as source:
+        bg = source.convert("RGB")
+    if scene.get("brightness", 1.0) != 1.0:
+        bg = ImageEnhance.Brightness(bg).enhance(scene["brightness"])
+    if scene.get("saturation", 1.0) != 1.0:
+        bg = ImageEnhance.Color(bg).enhance(scene["saturation"])
+    return bg.convert("RGBA")
+
+
 def _normalize_head(path: Path, target: tuple[int, int]) -> Image.Image:
     """把外部 AI 生成的头部归一到示例头部框：等比缩放、底部对齐、水平居中。"""
     im = Image.open(path).convert("RGBA")
@@ -274,12 +293,7 @@ def compose(
         )
 
     W, H = manifest["canvas"]
-    bg = Image.open(mf.resolve(scene["file"])).convert("RGB")
-    if scene.get("brightness", 1.0) != 1.0:
-        bg = ImageEnhance.Brightness(bg).enhance(scene["brightness"])
-    if scene.get("saturation", 1.0) != 1.0:
-        bg = ImageEnhance.Color(bg).enhance(scene["saturation"])
-    canvas = bg.convert("RGBA")
+    canvas = background_layer(scene)
 
     # 落影在车之前绘制，不进入车锁定区的比较。
     if shadow_entry and shadow_entry["exists"]:
@@ -290,10 +304,7 @@ def compose(
         canvas.alpha_composite(shadow)
 
     # ---- 车层：唯一的「不可变层」----
-    car = Image.open(mf.resolve(variant["layer"])).convert("RGBA")
-    car = car.crop(tuple(variant["source_box"]))
-    cx, cy, cw, ch = variant["draw_xywh"]
-    car = car.resize((cw, ch), Image.Resampling.LANCZOS)
+    car, (cx, cy) = vehicle_layer(variant)
     if ground_contacts:
         _ground_vehicle(canvas, car, cx, cy)
     car_alpha = _paste_alpha(canvas, car, (cx, cy))

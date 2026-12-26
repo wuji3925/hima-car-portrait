@@ -967,3 +967,311 @@ dialog .primary {
     font-size: 12px;
   }
 }
+
+/* 新刊的收尾两站。取景用并排明信片，动作使用与海报相同的整人图层。 */
+#classicVersion {
+  display: block;
+  text-align: center;
+  text-decoration: underline;
+  margin: 12px auto 20px;
+  color: var(--muted);
+}
+#hint {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin: 0 0 22px;
+}
+#turn[data-axis="frame"] {
+  display: block;
+}
+#turn:is([data-axis="pose"], [data-axis="frame"]) #question {
+  margin-bottom: 8px;
+}
+#turn[data-axis="frame"] #options {
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+}
+#turn[data-axis="frame"] .answer {
+  display: grid;
+  gap: 14px;
+  border-radius: 2px;
+  padding: 14px 14px 22px;
+  box-shadow: 2px 8px 16px #48391219;
+}
+#turn[data-axis="frame"] img {
+  aspect-ratio: 4/3;
+  object-fit: cover;
+}
+#turn[data-axis="frame"] .answer > span {
+  padding-inline: 7px;
+}
+#turn[data-axis="frame"] strong {
+  font: 900 clamp(20px, 1.9vw, 29px) / 1.4 var(--serif);
+}
+#turn .answer small {
+  font-weight: 450;
+  font-size: 15px;
+  line-height: 1.5;
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+#turn:is([data-axis="pose"], [data-axis="frame"]) .answer[aria-pressed="true"] {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 2px var(--orange);
+}
+#turn[data-axis="pose"] {
+  align-items: start;
+  grid-template-columns: 0.88fr 1.12fr;
+  gap: 6%;
+}
+#turn[data-axis="pose"] .scene {
+  margin-top: 12%;
+}
+#turn[data-axis="pose"] #options {
+  gap: 10px;
+}
+#turn[data-axis="pose"] .answer {
+  min-height: 88px;
+  padding: 6px 12px;
+  gap: 15px;
+}
+#turn[data-axis="pose"] .answer img {
+  width: 70px;
+  height: 82px;
+  object-fit: contain;
+}
+#turn[data-axis="pose"] em {
+  font-size: 12px;
+  border: 1px solid #c86037;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--red);
+  border-radius: 25px;
+  padding: 1px 8px;
+  margin-left: 10px;
+  font-style: normal;
+  display: inline-block;
+  vertical-align: 2px;
+}
+#locations {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  margin-top: 16px;
+  gap: 8px;
+}
+#locations button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 30px;
+  border: 1px solid var(--hair);
+  line-height: 1.35;
+  padding: 6px;
+  font-size: 14px;
+}
+#locations button[aria-pressed="true"] {
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.album #looks {
+  flex-wrap: nowrap;
+  margin-top: 12px;
+  gap: 6px;
+}
+.album #looks button {
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--cream);
+  padding: 5px 0 6px;
+  min-height: 88px;
+  border-radius: 10px;
+  flex: 1;
+  max-width: 100px;
+  white-space: nowrap;
+}
+.album #looks button[aria-pressed="true"] {
+  color: var(--red);
+  font-weight: 650;
+  background: #fff0d7;
+  border-color: var(--orange);
+  box-shadow: inset 0 0 0 1px var(--orange);
+}
+.album #looks img {
+  width: 100%;
+  height: 60px;
+  object-fit: contain;
+  margin-bottom: 4px;
+}
+@media (min-width: 851px) and (max-height: 860px) {
+  #turn[data-axis="pose"] .answer img {
+    height: 60px;
+  }
+  #turn[data-axis="pose"] .answer {
+    min-height: 68px;
+    padding-block: 4px;
+  }
+  #turn:is([data-axis="pose"], [data-axis="frame"]) #hint {
+    margin-bottom: 14px;
+  }
+  #quiz:has([data-axis="frame"]) .tools {
+    margin-bottom: 14px;
+  }
+  #turn[data-axis="frame"] .answer {
+    gap: 8px;
+  }
+  #turn[data-axis="frame"] img {
+    max-height: 38vh;
+    object-position: center 45%;
+  }
+  .album #result .layout {
+    max-width: 915px;
+  }
+}
+@media (max-width: 850px) {
+  #turn[data-axis="pose"] {
+    grid-template-columns: 100%;
+    gap: 0;
+  }
+  #turn[data-axis="pose"] .scene {
+    margin: 0 0 12px;
+  }
+  #turn:is([data-axis="pose"], [data-axis="frame"]) #hint {
+    margin-bottom: 13px;
+  }
+  #turn[data-axis="pose"] #options {
+    gap: 8px;
+  }
+  #turn[data-axis="pose"] .scene > img {
+    height: clamp(80px, 13svh, 165px);
+    object-position: 50% 40%;
+  }
+  #turn[data-axis="frame"] #options {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  #turn[data-axis="frame"] img {
+    height: clamp(120px, 21svh, 240px);
+    object-position: center 40%;
+  }
+  #turn[data-axis="frame"] .answer {
+    padding: 8px 8px 12px;
+    gap: 9px;
+  }
+  #turn[data-axis="frame"] strong {
+    font-size: 20px;
+  }
+  #turn[data-axis="frame"] .answer > span {
+    padding-inline: 4px;
+  }
+  #turn[data-axis="pose"] .answer {
+    min-height: 68px;
+    gap: 10px;
+    padding: 4px 10px;
+  }
+  #turn[data-axis="pose"] .answer img {
+    width: 54px;
+    height: 63px;
+  }
+  #turn[data-axis="pose"] .answer b {
+    display: none;
+  }
+  #turn[data-axis="pose"] em {
+    font-size: 11px;
+  }
+  #turn .answer small,
+  #hint {
+    font-size: 13px;
+  }
+  #turn .answer small {
+    margin-top: 1px;
+  }
+  #hint {
+    margin-bottom: 16px;
+  }
+  #locations button {
+    font-size: 13px;
+  }
+  .album #looks button {
+    font-size: clamp(11px, 3vw, 13px);
+  }
+  .album #looks {
+    gap: 5px;
+  }
+}
+.compactPlace {
+  display: none;
+}
+@media (max-width: 850px) and (max-height: 800px) {
+  .compactPlace {
+    display: inline;
+    letter-spacing: 0;
+  }
+  #turn[data-axis="pose"] .scene {
+    display: none;
+  }
+  #turn[data-axis="pose"] .answer img {
+    height: 60px;
+    width: 54px;
+  }
+  #turn[data-axis="pose"] .answer {
+    min-height: 62px;
+  }
+  #hint {
+    margin-bottom: 12px;
+  }
+  #turn[data-axis="frame"] img {
+    height: 18svh;
+  }
+  #turn[data-axis="frame"] #options {
+    gap: 12px;
+  }
+  #turn[data-axis="frame"] .answer {
+    gap: 5px;
+    padding: 6px 6px 9px;
+  }
+  #turn[data-axis="frame"] strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 850px) and (max-height: 610px) {
+  #turn[data-axis="pose"] .answer {
+    min-height: 54px;
+    padding-block: 3px;
+  }
+  #turn[data-axis="pose"] .answer img {
+    height: 49px;
+  }
+  #turn:is([data-axis="pose"], [data-axis="frame"]) #hint {
+    display: none;
+  }
+  #turn:is([data-axis="pose"], [data-axis="frame"]) #question {
+    margin-bottom: 14px;
+  }
+  #turn[data-axis="frame"] .answer small {
+    font-size: 12px;
+  }
+}
+/* 灯塔、日出、飞鸟和烟花都在上半幅，窄景框里也要留出天空。 */
+#turn[data-axis]
+  img:is(
+    [data-asset="B11"],
+    [data-asset="B12"],
+    [data-asset="B20"],
+    [data-asset="B21"]
+  ) {
+  object-position: center top;
+}
+#turn .answer .outfit {
+  font-weight: 450;
+  color: var(--muted);
+  font-size: 0.88em;
+}
+@media (max-width: 360px) {
+  #turn[data-axis="pose"] em {
+    margin-left: 5px;
+    padding-inline: 5px;
+  }
+}
