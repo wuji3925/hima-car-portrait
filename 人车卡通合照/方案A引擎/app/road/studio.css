@@ -1,0 +1,484 @@
+/* 旅行照相馆第四期，保留车票、照片纸和印章的原有版式。 */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+button {
+  -webkit-appearance: none;
+}
+dialog {
+  overscroll-behavior: contain;
+}
+#home .lead {
+  text-wrap: pretty;
+}
+#start {
+  margin: 10px auto 7px;
+}
+#easel {
+  margin-top: 18px;
+  min-height: 20px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+.live::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--orange);
+  animation: pulse 1.8s infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.has-studio #selfie {
+  max-height: 210px;
+  max-width: 95%;
+}
+.has-studio #policy {
+  line-height: 1.6;
+  margin: 14px 0 6px;
+}
+#portrait.selected #policy {
+  margin: 12px 0 0;
+}
+.has-studio #agreement {
+  margin: 10px 0;
+  line-height: 1.55;
+  align-items: flex-start;
+}
+.has-studio #agreement input {
+  margin-top: 2px;
+}
+#exampleDrawing {
+  object-fit: contain;
+  object-position: center;
+  padding: 4px;
+}
+#portrait #warning {
+  margin: 10px auto;
+}
+#pick:focus-within {
+  outline: none;
+}
+#result .photo {
+  min-width: 0;
+  width: 100%;
+  margin: auto;
+}
+#mount {
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+  place-items: center;
+}
+#poster,
+#develop {
+  grid-area: 1/1;
+}
+#develop {
+  position: relative;
+  text-align: center;
+}
+#poster:not([hidden]) ~ #develop {
+  margin-top: auto;
+  bottom: 16px;
+  padding: 9px 20px;
+  border-radius: 40px;
+  background: #17363ae8;
+  color: white;
+  font-size: 14px;
+}
+#tune {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  margin: 13px auto 0;
+}
+#tune button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+}
+#tune button svg {
+  color: var(--red);
+}
+#tune i {
+  height: 18px;
+  border-left: 1px solid #bcb5a1;
+}
+#result #actions {
+  margin-top: 7px;
+}
+#tip {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+#result .summary {
+  min-width: 0;
+}
+#result .links {
+  gap: 20px;
+  flex-wrap: wrap;
+}
+#result #original {
+  font-size: 14px;
+}
+#notice {
+  padding: 0 0 10px;
+}
+#notice #task {
+  padding: 10px 0;
+}
+#waiting {
+  position: relative;
+  background: var(--cream);
+  padding: clamp(26px, 4.4vw, 55px);
+  box-shadow: 2px 8px 28px #5536181a;
+  isolation: isolate;
+}
+#letterhead {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+#letterhead .stamp {
+  width: 25%;
+  top: -10%;
+  right: -4%;
+  opacity: 0.85;
+}
+#titleWait {
+  font-size: clamp(32px, 4.3vw, 50px);
+  line-height: 1.26;
+  margin: 22px 0 14px;
+}
+#noteWait {
+  font-size: 17px;
+  line-height: 1.86;
+}
+#torn {
+  margin: 24px 0;
+  border-top: 1px dashed var(--hair);
+}
+#drawState {
+  color: var(--muted);
+  font-size: 15px;
+}
+#guest,
+#later {
+  margin-top: 14px;
+}
+#result.waiting #issued,
+#result.waiting #name,
+#result.waiting #story {
+  display: none;
+}
+#result.waiting #labels {
+  margin-bottom: 20px;
+}
+#collection {
+  width: min(600px, 96vw);
+  padding: 0 22px 22px;
+  max-height: 87dvh;
+}
+.tray {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0 8px;
+  position: sticky;
+  top: 0;
+  background: var(--cream);
+  z-index: 2;
+}
+#choiceTitle {
+  font: 900 25px/1.5 var(--serif);
+}
+.dismiss {
+  font: 26px var(--latin);
+  width: 44px;
+  height: 44px;
+}
+#introChoice {
+  margin: 0 auto 18px;
+}
+#swatches {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+#swatches.dresses {
+  grid-template-columns: repeat(3, 1fr);
+}
+#swatches button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 4px 9px;
+  gap: 2px;
+  border: 2px solid transparent;
+  background: #f5eedf;
+  border-radius: 12px;
+}
+#swatches img {
+  width: 100%;
+  background: #ede6d4;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 7px;
+  margin-bottom: 4px;
+}
+#swatches.dresses img {
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: transparent;
+}
+#swatches img:not(.loaded) {
+  background: linear-gradient(110deg, #efe4cd 8%, #fff8e9 23%, #efe4cd 40%);
+  background-size: 200% 100%;
+  animation: waitingForPrint 1.6s infinite linear;
+}
+@keyframes waitingForPrint {
+  to {
+    background-position-x: -200%;
+  }
+}
+#swatches span {
+  color: var(--muted);
+  font-size: 13px;
+}
+#swatches strong {
+  font-size: 15px;
+}
+#swatches [aria-pressed="true"] {
+  border-color: var(--red);
+  color: var(--red);
+}
+#swatches small {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 0 0 10px 0;
+  background: var(--ink);
+  font-size: 12px;
+  color: white;
+  padding: 2px 8px;
+}
+#swatches [aria-pressed="true"] small {
+  background: var(--red);
+}
+#toast {
+  position: fixed;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: max-content;
+  max-width: 90%;
+  border-radius: 18px;
+  padding: 12px 20px;
+  color: white;
+  background: #173637ed;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  #swatches button:hover {
+    border-color: var(--orange);
+  }
+  #tune button:hover,
+  .sampleLink:hover {
+    color: var(--red);
+  }
+}
+@media (min-width: 851px) {
+  #result .photo {
+    max-width: clamp(380px, 60svh, 495px);
+  }
+  #result .summary {
+    padding: 5px 0;
+  }
+  #easel {
+    text-align: left;
+  }
+}
+@media (max-width: 850px) {
+  .has-studio #pace {
+    margin: 0;
+  }
+  #home .stack {
+    margin-bottom: 10%;
+  }
+  #result .photo {
+    width: min(100%, 53svh);
+  }
+  #result #actions {
+    gap: 8px;
+    margin-top: 4px;
+  }
+  #result #actions > * {
+    padding: 8px 13px;
+    min-height: 48px;
+    font-size: 16px;
+  }
+  #tune {
+    margin-top: 12px;
+  }
+  #result #tip {
+    margin-top: 13px;
+  }
+  #result .links {
+    gap: 19px;
+  }
+  #result .summary {
+    margin: auto;
+    max-width: 530px;
+  }
+  #result #labels {
+    margin-top: 25px;
+  }
+  #result.waiting {
+    margin: 5% auto 0;
+    max-width: 530px;
+  }
+  #result.waiting #notice {
+    order: -3;
+    margin-top: 16px;
+  }
+  #titleWait {
+    margin: 14px 0 12px;
+    font-size: 34px;
+  }
+  #noteWait {
+    font-size: 16px;
+  }
+  #torn {
+    margin: 18px 0;
+  }
+  #drawState {
+    font-size: 14px;
+  }
+  #letterhead .stamp {
+    width: 21%;
+    top: -6%;
+    right: -1%;
+  }
+  #collection {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 22px 22px 0 0;
+    margin: auto auto 0;
+    padding: 0 16px max(20px, env(safe-area-inset-bottom));
+  }
+  #swatches {
+    gap: 8px;
+  }
+  #swatches strong {
+    font-size: 14px;
+  }
+  #swatches span {
+    font-size: 12px;
+  }
+  #easel {
+    font-size: 12px;
+    margin-top: 12px;
+  }
+  #result #addPhoto {
+    font-size: 16px;
+  }
+}
+@media (max-width: 360px) {
+  #result #actions > * {
+    padding: 6px 8px;
+    font-size: 14px;
+  }
+  #result .links {
+    gap: 16px;
+  }
+  #swatches strong {
+    font-size: 12px;
+  }
+  #collection {
+    padding-inline: 10px;
+  }
+  #swatches {
+    gap: 5px;
+  }
+  #result #tip {
+    font-size: 12px;
+  }
+  #result.waiting {
+    margin-top: 14px;
+  }
+  #letterhead .stamp {
+    right: 0;
+  }
+  #confirmTitle {
+    font-size: 23px;
+  }
+  #tip {
+    letter-spacing: 0;
+  }
+  #tune button {
+    font-size: 15px;
+  }
+  #home .lead {
+    font-size: 13px;
+  }
+}
+@media (max-height: 710px) {
+  #studio #portrait.selected #pick {
+    margin-top: 10px;
+    padding: 8px 5px 0;
+  }
+  #studio #selfie {
+    max-height: 120px;
+  }
+  #studio #policy {
+    font-size: 12px;
+  }
+  #studio #agreement {
+    font-size: 13px;
+  }
+  #studio #range {
+    margin-top: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live::before,
+  #swatches img:not(.loaded) {
+    animation: none;
+  }
+}
+#waiting #notice {
+  margin-top: 14px;
+}
+#waiting #task {
+  text-align: left;
+  font-size: 14px;
+}
+#result #notice .secondary {
+  font-size: 15px;
+  min-height: 44px;
+}
+#result #poster.arrive {
+  animation-name: revealPrint;
+}
+@keyframes revealPrint {
+  from {
+    transform: translateY(6px);
+    opacity: 0.94;
+  }
+}

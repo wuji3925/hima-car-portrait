@@ -52,9 +52,11 @@ def install_paint(root):
                 temp.unlink(missing_ok=True)
 
 
-def install(root, *, detector_only=False):
+def install(root, *, detector_only=False, face_only=False):
     root.mkdir(parents=True, exist_ok=True)
     for name, digest in FILES.items():
+        if face_only and name != "yunet.onnx":
+            continue
         path = root / name
         if path.is_file() and sha256(path.read_bytes()).hexdigest() == digest:
             continue
@@ -66,6 +68,9 @@ def install(root, *, detector_only=False):
         with NamedTemporaryFile(dir=root, delete=False) as f:
             f.write(payload)
         Path(f.name).replace(path)
+    if face_only:
+        print("单脸检测模型已校验")
+        return
     TravelPortrait(root)
     if detector_only:
         print("检测和分割模型已校验")
@@ -77,10 +82,12 @@ def install(root, *, detector_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("models", type=Path)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--face-only", action="store_true", help="第四期火山整人只需单脸检测器")
+    modes.add_argument(
         "--detector-only",
         action="store_true",
         help="仅准备单脸检测和分割，供独立云端配置使用",
     )
     args = parser.parse_args()
-    install(args.models, detector_only=args.detector_only)
+    install(args.models, detector_only=args.detector_only, face_only=args.face_only)

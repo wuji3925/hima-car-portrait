@@ -6,15 +6,18 @@
   const all = Object.keys(profiles);
   const brands = ["问界", "智界", "享界", "尊界", "尚界"];
   const number = (n) => String(n).padStart(2, "0");
-  const { album, locations, actions } = book;
+  const { album, locations, actions, plan } = book;
+  const stops = p => plan ? [...new Set([...p.scenes, ...Object.keys(locations)])] : p.scenes;
+  const looksAt = scene => plan ? [...locations[scene].looks,...plan.also[scene]] : locations[scene].looks;
+  const routeKey = (code, frame, look) => [code,plan ? stops(profiles[code])[frame] : frame,look].join("-");
   const src = (key) =>
-    pictures ? pictures[key] : (album ? "/road/issue/" : "/road/sample/") + key + ".png";
+    pictures ? pictures[key] : (plan ? "/road/print/" : album ? "/road/issue/" : "/road/sample/") + key + ".png";
   const cue = (key) => (pictures ? pictures[key] : "/road/issue/" + key + ".webp");
   const place = (key) => (album ? locations[key].place + " · " + locations[key].subject : key);
   const label = (look) => (album ? actions[look] + " · " + outfits[look] : outfits[look]);
   if (album) {
     document.body.classList.add("album");
-    $("volume").textContent = "VOL. 03";
+    $("volume").textContent = plan ? "VOL. 04" : "VOL. 03";
     $("guideIntro").textContent =
       "五界的 22 位旅行搭档，12 处风景，12 套穿搭动作。点开海报，换一处取景试试。";
     $("outfitLabel").textContent = "入镜";
@@ -25,6 +28,9 @@
     for (const code of all)
       $("lensModel").add(new Option(profiles[code].name + " · " + profiles[code].title, code));
     $("lensModel").value = "m06";
+  }
+  if(plan){
+    $("guideIntro").textContent = "五界 22 位旅行搭档，12 处风景和 12 套造型。点开任一示例反查答法，试装不消耗绘制次数。";
   }
   const chosen = (n, code) => questions[n - 1].options.find(([k]) => k === code);
   const el = (tag, label) => {
@@ -77,7 +83,7 @@
     pose;
   // 同一车型在各个筛选条件下保持相同的代表取景和穿搭。
   function example(code) {
-    if (mode === 3) return { frame: profiles[code].scenes.indexOf(spot), look: pose };
+    if (mode === 3) return { frame: stops(profiles[code]).indexOf(spot), look: pose };
     if (featured[code]) return featured[code];
     const p = profiles[code],
       i = all.indexOf(code);
@@ -108,10 +114,20 @@
       }),
     );
     const update = () => {
-      $("car").replaceChildren(p.name, el("span", " · " + p.colors[frame]));
-      $("view").src = src([code, frame, look].join("-"));
-      $("view").alt = [p.title, p.name, place(p.scenes[frame]), label(look)].join(" · ");
-      const answers = album ? [...book.examples[[code, frame, look].join("-")]] : [...p.signals];
+      const dest = stops(p)[frame];
+      const color = plan ? roadPlan.colorIndex(book,code,dest) : frame;
+      const key = routeKey(code,frame,look);
+      $("car").replaceChildren(p.name, el("span", " · " + p.colors[color]));
+      $("view").src = src(key);
+      $("view").alt = [p.title, p.name, place(dest), label(look)].join(" · ");
+      const answers = album ? [...book.examples[key]] : [...p.signals];
+      if(plan){
+        const recommended=roadPlan.predict(book,answers,look[0]);
+        const first=recommended.scene===dest;
+        $("exampleHelp").textContent="选择"+(look.startsWith("F")?"女款":"男款")+"，按下方答法"
+          +(first?"即可匹配这张海报。":"先匹配到「"+place(recommended.scene)+"」，揭晓后再换成「"+place(dest)+"」。")
+          +"红色为命中的关键项。";
+      }
       $("route").replaceChildren(
         ...questions.map((_, i) => {
           const q = tripQuestion(book, answers, i);
@@ -129,10 +145,10 @@
         }),
       );
     };
-    tabs("places", p.scenes.map(place), frame, (i) => {
+    tabs("places", stops(p).map(place), frame, (i) => {
       frame = i;
       const options = album
-        ? [...new Set([p.preferred[frame], ...locations[p.scenes[frame]].looks])]
+        ? [...new Set([p.preferred[frame], ...looksAt(stops(p)[frame])])].filter(Boolean)
         : p.pair;
       tabs("outfits", options.map(label), Math.max(0, options.indexOf(look)), (j) => {
         look = options[j];
@@ -190,6 +206,8 @@
           (q.axis === "frame" ? "取景和配色" : "穿搭风格") +
           "，称号和车型不变。下面以问界 M6 的「晴天调色师」为例。"
         : "关键选择加 3 分，其他契合项加 2 分。至少命中四项关键选择中的两项，再比较十道题总分。点开车型可看具体要求。";
+    if(plan&&illustrate)$("rule").textContent="固定「"+model.title+"」的前十题示例，版型选「都可以」，只改变本题。最后两次选择影响取景，有些回答可能去往同一处。";
+    if(plan&&i<3)$("rule").textContent+=" 前三题还会一起决定穿搭和动作。";
     $("branches").classList.toggle("artwork", !!q.axis || illustrate);
     $("branches").classList.toggle("pose", illustrate);
     $("branches").replaceChildren(
@@ -199,6 +217,15 @@
         top.append(el("b", "ABCDE"[index]), el("strong", trait));
         block.append(top, el("h3", text));
         if (illustrate || q.axis) {
+          if(plan&&illustrate){
+            const answer=[...model.signals.slice(0,10),...(i===10?[value,otherAnswer]:[otherAnswer,value])];
+            const sample=roadPlan.predict(book,answer);
+            const img=new Image();
+            img.src=src([sample.profile,sample.scene,sample.look].join("-"));
+            img.alt=place(sample.scene)+" · "+label(sample.look);
+            block.append(img,el("p",img.alt));
+            return block;
+          }
           const sample = illustrate
             ? matchTrip(book, [
                 ...model.signals.slice(0, 10),
@@ -244,8 +271,8 @@
         const next = ids[index];
         if (next !== spot) pose = null;
         spot = next;
-        const loc = locations[spot];
-        shown = all.filter((code) => profiles[code].scenes.includes(spot));
+        const loc = {looks:looksAt(spot)};
+        shown = all.filter((code) => stops(profiles[code]).includes(spot));
         $("spotName").textContent = place(spot) + "  /  " + shown.length + " 款";
         tabs(
           "poses",
@@ -306,7 +333,7 @@
           const img = new Image();
           img.loading = "lazy";
           img.decoding = "async";
-          img.src = src([code, frame, look].join("-"));
+          img.src = src(routeKey(code,frame,look));
           img.alt = p.title;
           b.append(
             img,

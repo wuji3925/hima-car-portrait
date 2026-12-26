@@ -165,13 +165,18 @@ def work():
             time.sleep(1)
 
 
+class StudioServer(ThreadingHTTPServer):
+    # 同一时间打开多份行程，每份会并行取脚本、样片和题库。
+    request_queue_size = 48
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
         self.connection.settimeout(30)
 
     def log_message(self, fmt, *args):
-        if os.getenv("APP_VERBOSE") and "/road/portraits" not in getattr(self, "path", ""):
+        if os.getenv("APP_VERBOSE") and not getattr(self, "path", "").startswith(("/road/portraits", "/road/films")):
             super().log_message(fmt, *args)
 
     def owner(self):
@@ -209,12 +214,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.session = self.owner()
         path = urlsplit(self.path).path
+        if path.startswith("/road/films/"):
+            from app.road.films import dispatch
+            return dispatch(self, path)
         if path.startswith("/road/portraits/"):
             from app.road.portraits import dispatch
             return dispatch(self, path)
         if path == "/road" or path.startswith("/road/"):
             return road.serve(self, path, MANIFEST, (path == "/road/classic-book" or
                 (path == "/road/book" and not road.local_review(self))) and road_online())
+        if getattr(self.server, "films", None):
+            if path == "/":
+                self.send_response(302)
+                self.send_header("Location", "/road")
+                self.end_headers()
+                return
+            return self.json(404, {"error": "此服务仅用于旅行照相馆"})
         static = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8")}
@@ -259,8 +274,12 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin and origin != "http://" + self.headers.get("Host", ""):
             return self.json(403, {"error": "请从当前照相馆操作"})
-        from app.road.portraits import dispatch
-        return dispatch(self, urlsplit(self.path).path)
+        path = urlsplit(self.path).path
+        if path.startswith("/road/films/"):
+            from app.road.films import dispatch
+        else:
+            from app.road.portraits import dispatch
+        return dispatch(self, path)
 
     def do_POST(self):
         self.session = self.owner()
@@ -277,6 +296,11 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             if not isinstance(data, dict):
                 raise ValueError("提交格式不正确")
+            if path == "/road/films" or path.startswith("/road/films/"):
+                from app.road.films import dispatch
+                return dispatch(self, path, data)
+            if getattr(self.server, "films", None):
+                return self.json(404, {"error": "此服务仅用于旅行照相馆"})
             if path in ("/road/portraits", "/road/preload"):
                 from app.road.portraits import dispatch
                 return dispatch(self, path, data)
@@ -358,16 +382,34 @@ def main():
     parser.add_argument("--road-review", action="store_true", help="仅在本机展示五界待审模板")
     parser.add_argument("--road-selfie", type=Path, metavar="MODELS", help="旅行新刊本机自拍模型目录")
     parser.add_argument("--road-seedream", action="store_true", help="在本机自拍入口显式启用火山绘图，需新额度")
+    parser.add_argument("--road-ark", type=Path, metavar="YUNET", help="在隔离的本机入口启用火山方舟双图整人")
+    parser.add_argument("--road-ledger", type=Path, help="整人试用的共用限额目录")
     args = parser.parse_args()
+    if args.road_ark and (not args.road_review or args.road_selfie or args.road_seedream or not args.road_ledger):
+        parser.error("--road-ark 需要独立的本机 --road-review 和 --road-ledger，不与头像模式混用")
     if args.road_seedream and not args.road_selfie:
         parser.error("--road-seedream 需要本机 --road-review --road-selfie MODELS")
     if args.road_selfie and not args.road_review:
         parser.error("--road-selfie 仅适用于 --road-review")
     if args.road_review and args.host != "127.0.0.1":
         parser.error("旅行人格内部试样仅支持本机回环地址")
-    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    server_class = StudioServer if args.road_ark else ThreadingHTTPServer
+    server = server_class((args.host, args.port), Handler)
     server.road_review = args.road_review
     server.portraits = None
+    server.films = None
+    if args.road_ark:
+        from app.road.films import Lab
+        from generation.travel_person import Atelier
+        try:
+            painter = Atelier(args.road_ark, args.road_ledger,
+                              max_fen=int(os.environ.get("HIMA_ARK_TRIAL_FEN", "0")),
+                              unit=int(os.environ.get("HIMA_ARK_UNIT_FEN", "0")))
+            server.films = Lab(MANIFEST, painter)
+            server.service_actions = server.films.sweep
+        except (ValueError, OSError, ImportError):
+            server.server_close()
+            parser.error("请核对火山方舟凭证、单脸检测器和试用账本")
     if args.road_selfie:
         from app.road.portraits import Studio
         from generation.travel_portrait import TravelPortrait
@@ -384,14 +426,17 @@ def main():
         except (ImportError, ValueError, OSError) as exc:
             server.server_close()
             parser.error(f"自拍入口启动失败，请核对模型及绘图配置。{exc}")
-    initialize()
-    threading.Thread(target=work, daemon=True).start()
+    if not server.films:
+        initialize()
+        threading.Thread(target=work, daemon=True).start()
     print(f"合照测试版 http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if server.films:
+            server.films.close()
         if server.portraits:
             server.portraits.close()
         server.server_close()

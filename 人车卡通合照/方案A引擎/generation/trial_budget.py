@@ -12,16 +12,19 @@ def _positive(value):
 
 
 class TrialBudget:
-    def __init__(self, directory: Path, *, max_fen: int, max_calls: int):
+    def __init__(self, directory: Path, *, max_fen: int, max_calls: int, initialize: bool = True):
         self._limits = (_positive(max_fen), _positive(max_calls))
         try:
             directory = Path(directory).resolve()
-            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if initialize:
+                directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         except OSError as exc:
             raise ValueError("无法打开评测预算目录") from exc
         self._path = directory / "trial_budget.sqlite3"
-        with self._transaction(initialize=True):
-            pass
+        with self._transaction(initialize=initialize) as db:
+            # 复用历史授权时验证预占明细也可读，缺失不能当作新一轮试用。
+            if not initialize:
+                self._summary(db)
 
     @contextmanager
     def _transaction(self, *, initialize=False):

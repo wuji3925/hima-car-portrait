@@ -60,12 +60,18 @@ def frame_photo(photo, book, choice, sample):
         choice.get("edition"), "ON THE ROAD    /    VOL. 02")
     if book.get("album"):
         caption = "新刊 03  ·  内部试装" + ("  ·  车色待审" if choice["pending"] else "")
+    if choice.get("travel_issue"):
+        caption = ("示例人物" if sample else "旅行特刊  04") + "  ·  内部试装" + ("  ·  车色待审" if choice["pending"] else "")
     d.text((1268, 75), caption, fill=RED, font=font(32, "bold"), anchor="rm")
     card.paste(photo, (34, 138))
     d.text((62, 1147), "我的旅行人格", font=font(37, "bold"), fill=RED, anchor="lm")
     d.text((53, 1265), profile["title"], font=font(126, "title"), fill=INK, anchor="lm")
     quote = profile["quotes"][choice["frame"]] if book.get("album") else profile["quote"]
-    d.text((62, 1396), quote, font=font(45), fill=INK, anchor="lm")
+    quote = choice.get("quote", quote)
+    size = 45
+    while d.textlength(quote, font=font(size)) > 1150:
+        size -= 1
+    d.text((62, 1396), quote, font=font(size), fill=INK, anchor="lm")
     stamp(d, 1110, 1235, f"NO. {number:02d}")
     for x in range(44, 1275, 24):
         d.line((x, 1465, x+12, 1465), fill="#a39f8e", width=3)

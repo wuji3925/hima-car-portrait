@@ -160,6 +160,34 @@ def serve(handler, path, manifest, enabled):
         files.update({"guide": ("gallery.html", "text/html"), "gallery.css": ("gallery.css", "text/css"),
                       "gallery.js": ("gallery.js", "text/javascript")})
     name = path.removeprefix("/road").removeprefix("/")
+    films = getattr(handler.server, "films", None)
+    if proof and films:
+        from urllib.parse import parse_qs, urlsplit
+        from . import album, edition
+        classic = parse_qs(urlsplit(handler.path).query).get("classic") == ["1"]
+        if name == "" and not classic:
+            files[""] = ("studio.html", "text/html")
+        files.update({"studio.css": ("studio.css", "text/css"), "studio.js": ("studio.js", "text/javascript"),
+                      "itinerary.js": ("itinerary.js", "text/javascript")})
+        if name == "guide":
+            guide = (ROOT / "gallery.html").read_text(encoding="utf-8")
+            page = guide.replace('<script src="/road/gallery.js">', '<script src="/road/itinerary.js"></script>\n  <script src="/road/gallery.js">')
+            return handler.send(200, "text/html; charset=utf-8", page.encode())
+        if name == "guide-book":
+            cases = json.loads((ROOT / "itinerary_examples.json").read_text(encoding="utf-8"))
+            return handler.json(200, {**album.ALBUM, "plan": edition.PLAN, "examples": cases})
+        if name == "studio-book":
+            return handler.json(200, {**album.ALBUM, "plan": edition.PLAN, "studio": films.config()})
+        if name in ("portrait-card.webp", "portrait-source.webp", "portrait-preview.webp"):
+            return handler.send(200, "image/webp", (ROOT / "examples" / name).read_bytes())
+        if name.startswith("print/") and name.endswith(".png"):
+            key = name[6:-4]
+            if key not in edition.CHOICES:
+                return handler.json(404, {"error": "没有这张试样"})
+            try:
+                return handler.send(200, "image/png", edition.sample(key, manifest["generated_at"]))
+            except (OSError, ValueError):
+                return handler.json(503, {"error": "示例未冲印成功，请再试一次"})
     if proof and name in ("original.webp", "portrait.webp", "journey.webp"):
         return handler.send(200, "image/webp", (ROOT / "examples" / name).read_bytes())
     if name in files:

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import build_manifest as mf
 import compose
@@ -40,3 +40,20 @@ def existing(entry: dict, role: str):
     if not check["ok"]:
         raise compose.AssetTamperedError(f"原库素材需复核 {check['path']}")
     return check
+
+
+def body_plate(image, spec):
+    """沿用 T03 白底 768×1152，遮掉整颗头及发梢。只对登记的虚构人物用标定线。"""
+    w, h = image.size
+    alpha = image.getchannel("A")
+    cut = [tuple(pt) for pt in spec["cut"]]
+    if cut[0][0] != 0 or cut[-1][0] != w or any(y < 0 or y > h for x, y in cut):
+        raise ValueError("衣领边界与实际母图不符")
+    ImageDraw.Draw(alpha).polygon([(0, 0), (w, 0), *reversed(cut)], 0)
+    body = image.copy()
+    body.putalpha(alpha)
+    scale = min(1040 / h, 720 / w)
+    body = body.resize((round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+    plate = Image.new("RGB", (768, 1152), "white")
+    plate.paste(body, ((768 - body.width) // 2, (1152 - body.height) // 2), body.getchannel("A"))
+    return plate

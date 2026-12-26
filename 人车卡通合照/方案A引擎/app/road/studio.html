@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#faf5e7">
+  <link rel="icon" href="data:,">
+  <title>旅行人格照相馆 · 五界同行</title>
+  <link rel="stylesheet" href="/road/road.css">
+  <link rel="stylesheet" href="/road/studio.css">
+</head>
+<body class="album has-studio personal">
+  <svg class="library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="spark" viewBox="0 0 32 32"><path fill="currentColor" d="M16 0C14 13 13 14 0 16C13 18 14 19 16 32C18 19 19 18 32 16C19 14 18 13 16 0Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12H21M14 5L21 12L14 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24">
+      <path d="M3 7h4l2-3h6l2 3h4a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 21 20H3a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 3 7Z" stroke="currentColor" stroke-width="1.7" fill="none"/>
+      <circle cx="12" cy="13" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    </symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 23S3 14 3 10a9 9 0 1 1 18 0c0 4-9 13-9 13Zm0-10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="stamp" viewBox="0 0 128 128">
+      <circle r="60" cx="64" cy="64" stroke-width="3"/><circle r="54" cx="64" cy="64" stroke-width="1.3"/>
+      <path id="arc" d="M21 67a43 43 0 0 1 86 0" stroke="none"/>
+      <text font-size="12" letter-spacing="2.2"><textPath href="#arc" startOffset="50%" text-anchor="middle">ON THE ROAD</textPath></text>
+      <circle cx="77" cy="48" r="7" fill="currentColor" stroke="none"/>
+      <path d="M26 81 54 43l23 32m-13-18 19 24m-9-13 11-10 17 23M37 66l14-5 5 5 6-9M23 81h82" stroke-width="3" stroke-linejoin="round"/>
+      <text x="64" y="99" text-anchor="middle" font-size="12" letter-spacing="2">HIMA</text>
+    </symbol>
+  </svg>
+  <div class="sheet">
+    <header>
+      <div class="brand"><b>HIMA</b><span>旅行人格照相馆</span></div>
+      <button class="help" id="help" aria-label="玩法说明"><span>?</span>玩法</button>
+    </header>
+    <main id="main">
+      <section id="home" class="layout" hidden>
+        <div class="stack">
+          <figure class="print">
+            <img id="cover" src="/road/portrait-card.webp" fetchpriority="high" alt="身穿海魂衫的女孩在享界 G9 旁迎风眺望，远处是平潭的麦浪和白色灯塔">
+            <figcaption><span><svg><use href="#pin"/></svg><span id="coverPlace">平潭 · 灯塔与麦浪</span></span><i></i><span id="coverIssue">虚构人物样照</span></figcaption>
+          </figure>
+          <svg class="stamp" aria-hidden="true"><use href="#stamp"/></svg>
+        </div>
+        <div class="intro">
+          <p class="eyebrow"><svg><use href="#spark"/></svg> 五界同行 <i></i> <span id="volume">VOL. 04</span></p>
+          <h1 tabindex="-1">测测你的<wbr><em>旅行人格</em></h1>
+          <p class="lead" id="lead">给我一张自拍，陪你走过 12 个小选择。<br>到最后一站，看看你和哪辆车一起入画。</p>
+          <button id="upload" class="primary"><svg aria-hidden="true"><use href="#camera"/></svg><span>用自拍出发</span></button>
+          <button id="start" class="sampleLink">先答题，稍后再选照片</button>
+          <p id="pace" class="note">约 1 分钟 <span>·</span> 22 种称号 <span>·</span> 也可用示例人物</p>
+        </div>
+      </section>
+      <section id="quiz" hidden>
+        <div class="tools">
+          <button id="back"><svg class="reverse"><use href="#arrow"/></svg><span>上一题</span></button>
+          <progress id="progress" max="12" value="1" aria-label="答题进度"></progress>
+          <strong><span id="num"></span> / 12</strong>
+        </div>
+        <div class="layout" id="turn">
+          <figure class="print scene" id="scenePrint">
+            <img id="scene" alt="">
+            <figcaption><span><svg><use href="#pin"/></svg><span id="where"></span></span><i></i><span id="stop"></span></figcaption>
+          </figure>
+          <div class="copy">
+            <p class="eyebrow" id="chapter"></p>
+            <h2 id="question" tabindex="-1"></h2>
+            <div id="options"></div>
+            <div id="easel" class="note" role="status" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="result" hidden>
+        <div class="layout">
+          <div class="photo">
+            <div id="mount">
+              <img id="poster" alt="" hidden>
+              <div id="develop" role="status" hidden>正在冲印你的旅行海报…</div>
+            </div>
+            <div id="tune">
+              <button id="background" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>换场景</button>
+              <i></i>
+              <button id="stylist" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#spark"/></svg>换造型</button>
+            </div>
+            <div id="actions">
+              <button id="enlarge" class="secondary" aria-haspopup="dialog">看大图</button>
+              <a id="save" class="primary" aria-disabled="true"><svg aria-hidden="true"><use href="#down"/></svg>保存海报</a>
+              <button class="secondary" id="share" hidden>分享</button>
+            </div>
+            <p class="note" id="tip"></p>
+          </div>
+          <div id="waiting" hidden>
+            <div id="letterhead"><svg class="stamp" aria-hidden="true"><use href="#stamp"/></svg></div>
+            <p class="eyebrow">给旅途中的你 <i></i> 12 / 12</p>
+            <h2 id="titleWait" tabindex="-1"></h2>
+            <p id="noteWait"></p>
+            <div id="torn"></div>
+            <div id="drawState" role="status"></div>
+            <button class="primary wide" id="later" hidden>用自拍生成我的海报</button>
+            <button class="sampleLink" id="guest" hidden>先看示例人物海报</button>
+          </div>
+          <div class="summary">
+            <p class="eyebrow" id="issued"></p>
+            <h2 id="name" tabindex="-1"></h2>
+            <div id="labels"></div>
+            <p id="story"></p>
+            <div class="ticket">
+              <div class="stub"><span>你的旅行搭档</span><svg><use href="#spark"/></svg></div>
+              <h3 id="vehicle"></h3>
+              <p id="moments"></p>
+              <p id="meaning"></p>
+            </div>
+            <details id="why">
+              <summary>哪些选择藏在我的海报里？</summary>
+              <div id="traces"></div>
+            </details>
+            <div id="notice" hidden>
+              <p id="task" role="status"></p>
+              <button id="retrieve" class="secondary wide" hidden></button>
+            </div>
+            <button id="original" hidden>还原初次匹配</button>
+            <button class="secondary wide" id="addPhoto" hidden>换成我的自拍</button>
+            <div class="links">
+              <button id="swapPhoto">换张自拍</button><button id="revise">修改答案</button><button id="restart">再测一次</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div id="loading" role="status"><a href="/road" aria-label="重新加载旅行照相馆">正在准备旅行车票…</a><noscript>请开启 JavaScript 后重新打开。</noscript></div>
+    </main>
+    <footer><span id="footnote" role="status">鸿蒙智行 · 内部试样</span><i></i><span>趣味体验，车色待审</span></footer>
+  </div>
+  <dialog id="rules" aria-labelledby="ruleTitle">
+    <h2 id="ruleTitle">关于这趟旅行</h2>
+    <p id="guideRules">跟着直觉选 12 次，看看问界、智界、享界、尊界、尚界的 22 位旅伴里，谁和你最合拍。改答案会更新匹配，已经画好的人物可以继续用。</p>
+    <p id="privacyRules">先传照，第 3 题答完开始绘制。也可以先答题，最后再传照，或全程用示例人物。换场景、查看和保存不消耗试画次数。<br><br>答案仅在当前标签页暂存。确认后，本机裁出单人头像，和穿搭参考一起发给火山方舟。本机在内存里保留裁切照和人物 30 分钟。清除本机记录无法撤回已发出的绘制。</p>
+    <p>这是一次想象中的旅行，结果随当下的选择变化，不用于心理评估或购车决策。</p>
+    <p class="small" id="balance"></p>
+    <button id="forget" hidden>清除人物并退出</button>
+    <button class="primary" id="got">知道了</button>
+  </dialog>
+  <dialog id="answers" aria-labelledby="answerTitle">
+    <h2 id="answerTitle">翻看这趟旅行</h2>
+    <p id="editHint">改一题就能回来看结果。改答不会自动再画。</p>
+    <div id="stops"></div>
+    <button class="secondary wide" id="keepTrip">保留当前结果</button>
+  </dialog>
+  <dialog id="largeView" aria-label="查看海报大图">
+    <div class="viewerBar">
+      <button type="button" id="shrink">查看全图</button>
+      <button type="button" id="closeView" autofocus>完成</button>
+    </div>
+    <div id="viewFrame" tabindex="0" aria-label="可滚动查看海报细节">
+      <img id="detail" alt="">
+    </div>
+  </dialog>
+  <dialog id="studio" aria-labelledby="photoTitle">
+    <form id="portrait">
+      <div class="rollHeader" id="rollHeader">
+        <span class="eyebrow"><svg aria-hidden="true"><use href="#spark"/></svg> 旅行照相馆</span>
+      </div>
+      <h2 id="photoTitle">把你画进旅途</h2>
+      <p id="lookNote"></p>
+      <label id="pick">
+        <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-labelledby="pickLabel" aria-describedby="lookNote">
+        <span class="drawingDemo" id="drawingDemo">
+          <span class="snapshot"><img id="examplePhoto" src="/road/portrait-source.webp" alt="虚构人物正面照">虚构自拍</span>
+          <svg viewBox="0 0 48 30" aria-hidden="true"><path d="M2 20 Q19 2 44 14 M33 3 L45 14 L31 20" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="snapshot"><img id="exampleDrawing" src="/road/portrait-preview.webp" alt="用这张虚构照片绘制的完整人物">火山绘制</span>
+        </span>
+        <img id="selfie" alt="自拍预览" hidden>
+        <span class="chooseFile"><svg id="cameraIcon" aria-hidden="true"><use href="#camera"/></svg><span id="pickLabel">选择我的照片</span></span>
+      </label>
+      <fieldset id="range" hidden>
+        <legend>你偏好的版型</legend>
+        <div class="styleRow">
+          <label><input name="cut" type="radio" value="M"><span>男款</span></label>
+          <label><input name="cut" type="radio" value="F"><span>女款</span></label>
+          <label><input name="cut" type="radio" value=""><span>都可以</span></label>
+        </div>
+      </fieldset>
+
+      <p class="small" id="policy"></p>
+      <label class="agree" id="agreement" hidden><input id="agree" type="checkbox" required>同意将我的头像裁切和服装参考交给火山方舟绘制一张全身像</label>
+      <p id="warning" role="alert" hidden></p>
+      <button class="primary" id="submit" hidden disabled>确认，出发答题</button>
+      <button type="button" id="cancel" aria-label="关闭选照">×</button>
+    </form>
+  </dialog>
+  <dialog id="collection" aria-labelledby="choiceTitle">
+    <div class="tray"><span id="choiceTitle"></span><button class="dismiss" aria-label="关闭选择">×</button></div>
+    <p id="introChoice" class="small"></p>
+    <div id="swatches"></div>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <button id="accept" class="primary"></button>
+    <button id="decline" class="sampleLink">取消</button>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="/road/match.js"></script>
+  <script src="/road/itinerary.js"></script>
+  <script src="/road/studio.js"></script>
+</body>
+</html>

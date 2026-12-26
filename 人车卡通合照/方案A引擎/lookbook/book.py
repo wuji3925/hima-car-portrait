@@ -91,8 +91,15 @@ class Book:
         car_shadow = layout.vehicle_shade(self.size, car, origin, lock)
         image = Image.alpha_composite(bg, car_shadow)
         if look is not None:
-            person, position, note, person_check = self.pose(model, look)
-            if cast is not None:
+            if cast is not None and hasattr(cast, "place_whole"):
+                # 只有车景和虚构衣装可以共享缓存。新生成的整人用自己的轮廓和脚底重算站位。
+                _, person_check = self.subject(look)
+                person, position, note = cast.place_whole(
+                    look, self.looks[look]["layout"], self.manifest["door_contact"]["anchors"][model],
+                    self.size, scene)
+            else:
+                person, position, note, person_check = self.pose(model, look)
+            if cast is not None and not hasattr(cast, "place_whole"):
                 # 原站位仍按官方模板计算，自拍层不参与车辆定位或共享的 pose 缓存。
                 person, position = cast.place(look, person, position)
                 if (position[0] < self.size[0]//2 or position[0] + person.width > self.size[0]
