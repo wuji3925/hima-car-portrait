@@ -96,7 +96,7 @@ class Book:
                 _, person_check = self.subject(look)
                 person, position, note = cast.place_whole(
                     look, self.looks[look]["layout"], self.manifest["door_contact"]["anchors"][model],
-                    self.size, scene)
+                    self.size, scene, model=model)
             else:
                 person, position, note, person_check = self.pose(model, look)
             if cast is not None and not hasattr(cast, "place_whole"):
@@ -107,7 +107,7 @@ class Book:
                     raise ValueError("人物超出画面")
                 note = dict(note, xy=list(position), size=list(person.size))
             checks.append(person_check)
-            shade = layout.foot_shade(self.size, car, origin, person, position)
+            shade = layout.foot_shade(self.size, car, origin, person, position, recessed=note.get("back_sole"))
             image.alpha_composite(shade)
         mask = compose._paste_alpha(image, car, origin)
         if np.any((mask >= lock) & (np.asarray(car_shadow.getchannel("A")) > 0)):

@@ -141,7 +141,8 @@ def render(key, manifest, *, cast=None):
     return mount(photo, report, key, manifest, cast, CHOICES[key][1])
 
 
-def mount(photo, report, key, manifest, cast, frame, *, quote=None, version=None):
+def mount(photo, report, key, manifest, cast, frame, *, quote=None, version=None,
+          publication=None, layout="journal", proof=False):
     """只装裱已通过同一份 Book.verify 的车景，保留 1252×939 原图。"""
     combo = photo.combo
     spot = ALBUM["locations"][combo["background"]]
@@ -150,9 +151,15 @@ def mount(photo, report, key, manifest, cast, frame, *, quote=None, version=None
                   background=spot["subject"], place=spot["place"], pending=not variant["accepted"])
     if quote is not None:
         choice.update(quote=quote, travel_issue=4)
-    card = frame_photo(photo.image, ALBUM, choice, sample=cast is None)
-    data = {**combo, "trip": key, "portrait": "template" if cast is None else "selfie", "poster_canvas": card.size,
+    sample = cast is None or proof
+    choice.update(layout=layout)
+    card = frame_photo(photo.image, publication or ALBUM, choice, sample=sample)
+    data = {**combo, "trip": key, "portrait": "template" if sample else "selfie", "poster_canvas": card.size,
             "action": ALBUM["actions"][combo["look"]], "place": spot["place"]}
+    if publication is not None:
+        data.update(layout=layout, title=publication["profiles"][key[:3]]["title"])
+    if proof:
+        data.update(person_source="虚构试画", portrait="fictional")
     if cast is not None and hasattr(cast, "place_whole"):
         # 头身检测读数只供本次定位使用，不进入用户下载的 PNG。
         data["blocking"] = {k: v for k, v in combo["blocking"].items() if k != "fit"}
@@ -165,6 +172,8 @@ def mount(photo, report, key, manifest, cast, frame, *, quote=None, version=None
                     AIGC_Provider=cast.provider, AIGC_Model=cast.model)
         if hasattr(cast, "place_whole"):
             meta.update(AIGC_Pipeline="自拍裁切与去头服装双图生成透明整人，按车门及鞋底定位，与受控车景合成")
+    if proof:
+        meta.update(AIGC_Pipeline="虚构人物留存整人图层，按车门与鞋底定位，与受控车景合成")
     return card, meta, report
 
 

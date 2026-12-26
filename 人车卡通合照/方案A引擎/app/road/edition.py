@@ -1,5 +1,6 @@
 """整人版行程。三题之后可以锁定动作，车型、车色和取景仍等整份答卷。"""
 
+import copy
 import io
 import json
 from functools import lru_cache
@@ -44,6 +45,29 @@ def build_plan():
 
 
 PLAN = build_plan()
+
+
+def make_edition():
+    """只覆盖第四期的文案，避免改变前三期、十题得分、图鉴样例和素材索引。"""
+    doc = json.loads((ROOT / "editorial.json").read_text(encoding="utf-8"))
+    result = copy.deepcopy(album.ALBUM)
+    result["version"] = PLAN["version"]
+    if doc["profiles"].keys() != result["profiles"].keys() or doc["looks"].keys() != result["outfits"].keys():
+        raise ValueError("旅行特刊的文案与素材不一致")
+    for code, entry in doc["profiles"].items():
+        if set(entry) - {"title", "story", "line", "fact", "short", "quotes", "scope"}:
+            raise ValueError("文案不能修改匹配或素材")
+        if not all(entry.get(k) for k in ("fact", "short", "line")) or len(entry["short"]) > 20:
+            raise ValueError("缺少车型来源摘要、文案或短句过长")
+        result["profiles"][code].update(entry)
+    if len({p["title"] for p in result["profiles"].values()}) != len(result["profiles"]):
+        raise ValueError("称号重复")
+    result["lookNotes"] = doc["looks"]
+    return result
+
+
+BOOK = make_edition()
+SIZES = {"journal": (1320, 1650), "social": (1252, 1252)}
 CHOICES = {
     f"{code}-{scene}-{look}": (code, scene, look)
     for code in album.ALBUM["profiles"]
@@ -56,7 +80,7 @@ def resolve(key):
     if key not in CHOICES:
         raise ValueError("请重新选择取景或造型")
     code, scene, look = CHOICES[key]
-    profile = album.ALBUM["profiles"][code]
+    profile = BOOK["profiles"][code]
     if scene in profile["scenes"]:
         frame = profile["scenes"].index(scene)
         quote = profile["quotes"][frame]
@@ -66,14 +90,26 @@ def resolve(key):
     return profile, scene, look, frame, quote
 
 
-def print_photo(key, manifest, cast=None):
+def parse_print(name):
+    """默认刊物沿用旧 URL，方形版与它使用不同缓存键。"""
+    layout = "social" if name.endswith("-social") else "journal"
+    key = name.removesuffix("-social")
+    if key not in CHOICES:
+        raise ValueError("没有这张旅行海报")
+    return key, layout
+
+
+def print_photo(key, manifest, cast=None, *, layout="journal", proof=False):
+    if layout not in SIZES:
+        raise ValueError("未知的海报版式")
     profile, scene, look, frame, quote = resolve(key)
     book = album.studio(manifest["generated_at"])
     with RENDERS:
         photo = book.render(scene, look, profile["id"], profile["colors"][frame], signed=False, cast=cast)
         report = book.verify(photo)
         card, meta, report = album.mount(
-            photo, report, key, manifest, cast, frame, quote=quote, version=PLAN["version"]
+            photo, report, key, manifest, cast, frame, quote=quote, version=PLAN["version"],
+            publication=BOOK, layout=layout, proof=proof
         )
         out = io.BytesIO()
         labeling.save_png(card, out, meta)
@@ -81,6 +117,6 @@ def print_photo(key, manifest, cast=None):
 
 
 @lru_cache(maxsize=8)
-def sample(key, version):
+def sample(key, version, layout="journal"):
     manifest = album.studio(version).manifest
-    return print_photo(key, manifest)[0]
+    return print_photo(key, manifest, layout=layout)[0]

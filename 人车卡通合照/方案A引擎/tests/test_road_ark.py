@@ -139,6 +139,18 @@ class LabTests(unittest.TestCase):
         self.assertNotIn("fake image", str(value))
         self.assertEqual(self.painter.reservations, 0)
 
+    def test_editorial_changes_do_not_change_matching_or_catalog(self):
+        source = edition.album.ALBUM
+        self.assertEqual(edition.BOOK["version"], edition.PLAN["version"])
+        for field in ("questions", "locations", "actions", "outfits"):
+            self.assertEqual(source[field], edition.BOOK[field])
+        for code, item in edition.BOOK["profiles"].items():
+            for field in ("name", "brand", "source", "keys", "focus", "signals", "scenes",
+                          "tones", "preferred", "colors", "id"):
+                self.assertEqual(item.get(field), source["profiles"][code].get(field))
+            self.assertTrue(item["short"] and item["fact"] and item["source"].startswith("https://"))
+        self.assertEqual(source["profiles"]["g09"]["title"], "旷野勘景师")
+
     def test_local_studio_isolated_and_rejects_unconfirmed_calls(self):
         for path in ("/api/config", "/api/tasks/a", "/road/films/a"):
             self.send(path, status=404)
@@ -211,6 +223,22 @@ class LabTests(unittest.TestCase):
         poster = Image.open(io.BytesIO(first))
         self.assertEqual(poster.size, (1320, 1650))
         self.assertEqual(poster.info["AIGC_Model"], ark.MODEL)
+        social = self.send(self.path + "/g09-B11-F6-social.png")
+        self.assertEqual(social, self.send(self.path + "/g09-B11-F6-social.png"))
+        square = Image.open(io.BytesIO(social))
+        self.assertEqual(square.size, (1252, 1252))
+        self.assertEqual(poster.crop((34, 138, 1286, 1077)).tobytes(), square.crop((0, 0, 1252, 939)).tobytes())
+        for layout, image in [("journal", poster), ("social", square)]:
+            stamp = json.loads(image.info["AIGC_Combination"])
+            self.assertEqual(stamp["layout"], layout)
+            self.assertEqual(stamp["portrait"], "selfie")
+            self.assertEqual(stamp["trip"], "g09-B11-F6")
+            self.assertEqual(stamp["title"], "旷野探路人")
+            self.assertEqual(image.info["AIGC_Preview"], "1")
+            self.assertIn("AIGC", image.info)
+            self.assertNotIn("fit", stamp["blocking"])
+        for suffix in ("-social-social", "-square", "-../"):
+            self.send(self.path + "/g09-B11-F6" + suffix + ".png", status=404)
         self.assertNotIn("private-proportions", str(poster.info))
         self.assertNotIn("one-person", str(poster.info))
         self.assertEqual(self.painter.paintings, 1)
@@ -220,6 +248,29 @@ class LabTests(unittest.TestCase):
         self.send(self.path, method="DELETE")
         self.assertFalse(refs.shots or refs.photo or refs.digest or refs.prints)
         self.send(self.path, status=404)
+
+    def test_cancel_while_checking_photo_prevents_late_receipt(self):
+        started, resume = threading.Event(), threading.Event()
+
+        def cropped(*_):
+            started.set()
+            resume.wait(4)
+            return b"cancelled-crop"
+
+        with patch.object(ark, "crop", side_effect=cropped), ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.lab.stage, self.key[0], self.form)
+            self.assertTrue(started.wait(3))
+            try:
+                self.send(self.path, method="DELETE")
+                self.send(self.path, status=404)
+            finally:
+                resume.set()
+            with self.assertRaises(films.Failure) as cancelled:
+                pending.result(timeout=3)
+            self.assertEqual(cancelled.exception.status, 404)
+        self.assertFalse(self.lab.films or self.lab.checking)
+        self.assertEqual(self.painter.reservations, 0)
+        self.upload()
 
     def test_failed_operation_is_never_automatically_retried(self):
         self.painter.reject = True

@@ -62,7 +62,59 @@
     return index < 0 ? Number(book.plan.signals[scene][0] === p.tones[1]) : index;
   }
 
-  const api = { costume, rankScenes, predict, colorIndex };
+  // 只从实际选项提取证据。没有命中的收尾题不拿来解释地点，手换的画面单独说明。
+  function describe(book, answers, cut, selected) {
+    const rank = predict(book, answers, cut);
+    if (!rank) return null;
+    const { look, scene } = selected || rank;
+    const p = book.profiles[rank.profile];
+    const item = (n) => {
+      const q = book.questions[n - 1];
+      const [code, text, trait, moment, clause] = q.options.find(([k]) => k === answers[n - 1]);
+      return { n, code, text, trait, moment, clause, when: q.when };
+    };
+    const cues = book.locations[scene].clues
+      .filter((s) => answers[parseInt(s, 10) - 1] === s.slice(-1))
+      .map((s) => item(parseInt(s, 10)));
+    const ending = [item(11), item(12)].filter((v, i) => v.code === book.plan.signals[scene][i]);
+    const place = book.locations[scene];
+    const recommendedScene = rankScenes(book, answers, rank.profile, look)[0];
+    const evidence = rank.evidence.map(item);
+    const hits = p.keys.filter((n) => p.signals[n - 1] === answers[n - 1]).map(item);
+    // 只选展示哪两句，不改分。G9 尽量同时举出探路和看远景，R7 兼顾出发和停留。
+    const themes = {
+      g09: [
+        [1, 10],
+        [9, 5],
+      ],
+      r27: [
+        [1, 4, 2],
+        [6, 8, 7],
+      ],
+    }[rank.profile];
+    const example = (group) => group.map((n) => evidence.find((v) => v.n === n)).find(Boolean);
+    const pair = themes?.map(example);
+    const moments = (pair?.every(Boolean) ? pair : evidence.slice(0, 2)).sort((a, b) => a.n - b.n);
+    const used = (v) => Number(moments.some((m) => m.n === v.n));
+    const locationCues = [...ending, ...cues.slice().sort((a, b) => used(a) - used(b))].slice(0, 2);
+    const color = p.colors[colorIndex(book, rank.profile, scene)];
+    return {
+      rank,
+      evidence,
+      moments,
+      locationCues,
+      hits,
+      cues,
+      ending,
+      color,
+      place,
+      recommendedScene,
+      opening: [1, 2, 3].map(item),
+      lookNote: book.lookNotes[look],
+    };
+  }
+
+  const api = { costume, rankScenes, predict, colorIndex, describe };
   if (typeof module !== "undefined") module.exports = api;
   else root.roadPlan = api;
 })(typeof window === "undefined" ? null : window);

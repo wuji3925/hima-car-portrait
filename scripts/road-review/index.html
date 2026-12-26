@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>旅行人格照相馆 · 第四期审片室</title>
+    <link rel="stylesheet" href="review.css" />
+    <script defer src="data.js"></script>
+    <script defer src="review.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand width">
+        <span><b>HIMA</b>旅行人格照相馆</span>
+        <span class="meta">第四期　/　内部校样</span>
+        <a id="open" href="http://127.0.0.1:8897/road" target="_blank" rel="noopener">去答题 ↗</a>
+      </div>
+      <nav aria-label="审片页签"><div class="width" id="tabs"></div></nav>
+    </header>
+    <main class="width" id="review">
+      <section class="lead">
+        <div>
+          <p id="kicker" class="kicker"></p>
+          <h1 id="title" tabindex="-1">一起看这趟旅行</h1>
+          <p id="intro">正在载入四份虚构样片…</p>
+        </div>
+        <div id="tabsRight"></div>
+      </section>
+      <div id="rail" aria-label="切换答卷"></div>
+      <section id="sheet" aria-labelledby="title"></section>
+      <noscript>请使用启用了 JavaScript 的浏览器查看虚构样片。</noscript>
+    </main>
+    <footer class="width">
+      <b>HIMA　/　04.1</b><span>AI 虚构人物 · 本机审片 · 待审素材仅供内部体验</span>
+    </footer>
+    <dialog id="lightbox" aria-labelledby="caption">
+      <div class="dialogBar">
+        <span id="caption"></span>
+        <button id="scale" type="button">看细节</button>
+        <button id="exit" type="button" autofocus>关闭</button>
+      </div>
+      <div id="viewport" tabindex="0"><img id="large" alt="" /></div>
+    </dialog>
+    <p id="status" role="status" aria-live="polite" class="sr"></p>
+  </body>
+</html>

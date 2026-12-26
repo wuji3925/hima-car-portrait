@@ -101,7 +101,27 @@ def vehicle_shade(size, car, origin, lock):
     return canvas
 
 
-def foot_shade(size, car, origin, person, pose):
+def back_sole(person):
+    """低蹲时远侧鞋底有时高于常规的 6% 检测带。仅为明确分离的第二只鞋补接触影。"""
+    h = person.height
+    alpha = np.asarray(person.getchannel("A")) > 128
+    xs = np.flatnonzero(alpha[-round(0.12 * h):].any(axis=0))
+    groups = [g for g in np.split(xs, np.where(np.diff(xs) > 0.02 * h)[0] + 1)
+              if len(g) >= 0.055 * h]
+    if len(groups) != 2:
+        return None
+    for group in groups:
+        base = h - np.argmax(alpha[::-1, group], axis=0)
+        line = int(base.max())
+        if not round(0.06 * h) <= h - line <= 0.105 * h:
+            continue
+        points = group[base >= line - 0.014 * h]
+        if 0.055 * h <= np.ptp(points) <= 0.27 * h:
+            return int(points[0]), int(points[-1]), line
+    return None
+
+
+def foot_shade(size, car, origin, person, pose, *, recessed=None):
     """人物的影子只落在车层之外，包括透明边缘。"""
     canvas = Image.new("RGBA", size)
     door_contact.draw_ground(canvas, car, origin, person, pose, include_car=False)
@@ -114,6 +134,19 @@ def foot_shade(size, car, origin, person, pose):
     sole = np.where(a[-round(person.height * .033):] > 128)[1]
     stop = py + person.height
     draw.ellipse((px + int(sole.min()) - 14, stop - 31, px + int(sole.max()) + 99, stop + 6), fill=88)
+    if recessed:
+        left, right, row = recessed
+        baseline = py + row
+        support = Image.new("L", size)
+        ImageDraw.Draw(support).ellipse(
+            (px + left - 3, baseline - 5, px + right + 3, baseline + 3), fill=146)
+        edge = support.filter(ImageFilter.GaussianBlur(max(1, person.height * 0.005)))
+        # 切除车身及羽化区。车辆遮罩外才允许新增脚底接触影。
+        edge.paste(0, (x, y, x + w, y + h), car.getchannel("A").point([0] + [255]*255))
+        ground = Image.new("RGBA", size, (29, 19, 25))
+        ground.putalpha(edge)
+        canvas.alpha_composite(ground)
+        draw.ellipse((px + left - 12, baseline - 19, px + right + 40, baseline + 7), fill=75)
     mask = blur.filter(ImageFilter.GaussianBlur(15))
     mask.paste(0, (x, y, x + w, y + h), car.getchannel("A").point([0] + [255]*255))
     shadow = Image.new("RGBA", size, (33, 30, 50))

@@ -28,7 +28,7 @@ def local_studio(port, *, starting=False):
             studio = book.get("studio", {})
             if (
                 book.get("album")
-                and book.get("plan", {}).get("version") == "road-4.0"
+                and book.get("plan", {}).get("version") == "road-4.1"
                 and studio.get("provider") == "seedream55_person"
                 and studio.get("recipe") == "h47-travel-1"
                 and "/doubao-seedream-5-5-261028/" in studio.get("consent", "")

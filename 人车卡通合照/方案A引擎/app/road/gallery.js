@@ -99,7 +99,7 @@
     $("counter").textContent = number(current + 1) + " / " + number(shown.length);
     $("title").textContent = p.title;
     $("story").textContent = p.story;
-    $("reason").textContent = p.line;
+    $("reason").textContent = p.line + (p.scope ? " " + p.scope : "");
     $("source").href = p.source;
     $("sample").open = false;
     $("keyNote").textContent =

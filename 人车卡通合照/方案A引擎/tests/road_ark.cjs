@@ -105,7 +105,7 @@ async function play(engine, port) {
             failPrint = false;
             return reply(503, { error: "测试中断" });
           }
-          return route.fulfill({ response: await page.request.get(base + "/print/" + name) });
+          return route.fulfill({ response: await page.request.get(new URL("/fixture/" + name, base).href) });
         }
         assets.push(name);
         return route.fulfill({ response: await page.request.get(base + "/issue/" + name) });
@@ -270,7 +270,7 @@ async function play(engine, port) {
     await visible("later");
     assert(await key("poster").isHidden());
     assert.equal(draws.length, 4);
-    assert.equal(await key("titleWait").textContent(), "旷野勘景师");
+    assert.equal(await key("titleWait").textContent(), "旷野探路人");
     assert.deepEqual(errors, []);
     console.log(
       engine.name(),

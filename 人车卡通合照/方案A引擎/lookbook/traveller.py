@@ -116,6 +116,7 @@ class Traveller:
     layer: Image.Image
     detector: Path
     geometry: dict
+    refine: bool = True
     provider = travel_person.PROVIDER
     model = travel_person.MODEL
 
@@ -145,12 +146,27 @@ class Traveller:
         thumb.save(out, "WEBP", quality=89)
         return out.getvalue()
 
-    def place_whole(self, look, spec, profile, size, scene):
+    def place_whole(self, look, spec, profile, size, scene, *, model=None):
         if look != self.look:
             raise ValueError("人物与动作编号不符")
         if spec.get("contact") == "front_handle":
             layer, pos, note = _contact(self.layer, spec, profile, size, self.detector)
         else:
-            layer, pos, note = layout.fit(self.layer, spec, profile, size)
+            # 只在整人回图上微调站位，不修改场景、车身、原画或索引。refine=False 可复核原站位。
+            adjusted = spec
+            if self.refine and look == "M10":
+                # 低蹲向后门挪一点，让开前轮；保留原来的前景脚底线。
+                adjusted = {**spec, "height": round(spec["height"] * 0.944), "depth": 0.42}
+            if self.refine and look == "F6":
+                # 减少遮阳手肘与后视镜的重叠，不缩小人物。
+                # G9 的方形镜壳更高，抬肘需要单独让开。其余车保留后轮空间。
+                adjusted = {**spec, "depth": 1.44 if model == "stelato-g9" else 0.95}
+            layer, pos, note = layout.fit(self.layer, adjusted, profile, size)
+            if adjusted is not spec:
+                note["layout_revision"] = "travel-4.1"
+                if look == "M10":
+                    contact = layout.back_sole(layer)
+                    if contact:
+                        note["back_sole"] = list(contact)
         note["fit"] = self.geometry
         return illuminate(layer, scene), pos, note

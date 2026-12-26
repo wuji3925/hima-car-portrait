@@ -24,7 +24,7 @@ from . import edition, local_review
 TTL = 1800
 ID = re.compile(r"[a-f0-9]{32}")
 PATH = re.compile(
-    r"/road/films/([a-f0-9]{32})(?:/(draw|[MF][0-9]{1,2}\.webp|[a-z0-9]{3}-B[0-9]{2}-[MF][0-9]{1,2}\.png))?"
+    r"/road/films/([a-f0-9]{32})(?:/(draw|[MF][0-9]{1,2}\.webp|[a-z0-9]{3}-B[0-9]{2}-[MF][0-9]{1,2}(?:-social)?\.png))?"
 )
 PHOTO = re.compile(r"data:image/(jpeg|png|webp|heic|heif);base64,")
 LOG = logging.getLogger(__name__)
@@ -74,6 +74,7 @@ class Lab:
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="travel-ark")
         self.decoding = BoundedSemaphore(2)
         self.films = {}
+        self.checking = {}  # 选照校验尚未结束，删除同一编号也要使其失效。
         self.busy = 0
         self.closed = False
 
@@ -106,10 +107,13 @@ class Lab:
             for film in self.films.values():
                 film.erase()
             self.films.clear()
+            self.checking.clear()
         self.pool.shutdown(wait=True, cancel_futures=True)
 
     def remove(self, key):
         with self.lock:
+            if self.checking.pop(key, None) and key not in self.films:
+                return
             self._get(key)
             self.films.pop(key).erase()
 
@@ -168,24 +172,33 @@ class Lab:
             found = check()
             if found:
                 return found
-        if not self.decoding.acquire(blocking=False):
-            raise Failure(429, "正在检查其他照片，请稍后再试")
+            if not self.decoding.acquire(blocking=False):
+                raise Failure(429, "正在检查其他照片，请稍后再试")
+            pending = self.checking.setdefault(key, set())
+            token = object()
+            pending.add(token)
         try:
             if prefix[1] in ("heic", "heif"):
                 raw = decode_heic(raw)
             photo = travel_person.crop(raw, self.painter.detector)
+            with self.lock:
+                if self.checking.get(key) is not pending:
+                    raise Failure(404, "选照已取消")
+                found = check()
+                if found:
+                    return found
+                self.films[key] = Film(digest, photo, time.monotonic() + TTL)
+                return self.status(key)
         except ValueError as exc:
             raise Failure(422, str(exc)) from None
         except (cv2.error, OSError, OverflowError, Image.DecompressionBombError):
             raise Failure(422, "照片没有读完整，请换一张清晰的单人照") from None
         finally:
+            with self.lock:
+                pending.discard(token)
+                if not pending and self.checking.get(key) is pending:
+                    self.checking.pop(key)
             self.decoding.release()
-        with self.lock:
-            found = check()
-            if found:
-                return found
-            self.films[key] = Film(digest, photo, time.monotonic() + TTL)
-            return self.status(key)
 
     def draw(self, key, data):
         self._validate(data, {"look"})
@@ -257,9 +270,10 @@ class Lab:
         if thumbnail:
             look = item[:-5]
         else:
-            name = item[:-4]
-            if name not in edition.CHOICES:
-                raise Failure(404, "没有这张旅行海报")
+            try:
+                name, layout = edition.parse_print(item[:-4])
+            except ValueError:
+                raise Failure(404, "没有这张旅行海报") from None
             look = edition.CHOICES[name][2]
         with self.lock:
             film = self._get(key)
@@ -274,7 +288,7 @@ class Lab:
         if thumbnail:
             result = cast.thumbnail()
         else:
-            result = edition.print_photo(name, self.manifest, cast)[0]
+            result = edition.print_photo(name, self.manifest, cast, layout=layout)[0]
         with self.lock:
             if self._get(key).shots.get(look) is not shot:
                 raise Failure(404, "人物已清除")

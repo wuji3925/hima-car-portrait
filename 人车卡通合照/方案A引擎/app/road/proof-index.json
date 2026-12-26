@@ -1,0 +1,38 @@
+{
+  "cases": [
+    {
+      "trip": "g09-B11-F6",
+      "answers": "aababaaaaaaa",
+      "cut": "F"
+    },
+    {
+      "trip": "r27-B22-F11",
+      "answers": "aaaaaabacaab",
+      "cut": "F"
+    },
+    {
+      "trip": "m07-B19-M7",
+      "answers": "aacaaacabbba",
+      "cut": "M"
+    },
+    {
+      "trip": "m06-B18-M10",
+      "answers": "abcacbabbcaa",
+      "cut": "M"
+    }
+  ],
+  "layers": {
+    "F10": "4c72ceae44d8d3478b9bd31bbc58b3f41d2f1efe29e587f154beaca58cd70d7c",
+    "F11": "c6034600aa361d0360105ee2a544dedc82c5cc4aa86957ea6d6975f704fc1c5c",
+    "F6": "bcbaa22f81d797a5960511c8d71a7595b94feb69a3b65edcb925d59985854c66",
+    "F7": "b03ad1581e8c53e4ad0ee6d40e2d4cc78834e93f3a534ee54ee9c437e8ec39f7",
+    "F8": "cb66fdec448ec98881a0f9387ba8438863e4961d3b980882c4b668c50d8f43ce",
+    "F9": "3ee205bbcbcf78c10f01b25cb95e9fb0eaf7bd5f13597217a175042d40c7faae",
+    "M10": "3ed19d229ec5410ee258cdc23071c4b1bd0be410222365a14d3b012ef6a4a025",
+    "M11": "a1460d690c04c5816627d2100b79716953b8eee18426a78c56e2d48d58343dbf",
+    "M6": "7f911e0b8567b6800e5e2e9fa483dbf17122c4176c188c1164a14e00a56ebde3",
+    "M7": "89d46c8f9fd740671474af243f0614691cf28a7b3f69973696c00ce89fffb2c5",
+    "M8": "389061dcea7f6e39d66e95186a8547204351a7855e47890d4ade24cdbea06836",
+    "M9": "f3ad617db7dfd58fade4c04e3d829b0c0c5dbcf5ebd18d69981796adbde833d8"
+  }
+}

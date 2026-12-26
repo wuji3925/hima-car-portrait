@@ -48,6 +48,10 @@
           <p class="lead" id="lead">给我一张自拍，陪你走过 12 个小选择。<br>到最后一站，看看你和哪辆车一起入画。</p>
           <button id="upload" class="primary"><svg aria-hidden="true"><use href="#camera"/></svg><span>用自拍出发</span></button>
           <button id="start" class="sampleLink">先答题，稍后再选照片</button>
+          <div id="replays" hidden>
+            <p>重看四份答卷<a id="reviewLink" href="/road/review/" hidden>打开盲评与成片对照 ↗</a></p>
+            <div id="caseLinks"></div>
+          </div>
           <p id="pace" class="note">约 1 分钟 <span>·</span> 22 种称号 <span>·</span> 也可用示例人物</p>
         </div>
       </section>
@@ -71,12 +75,16 @@
         </div>
       </section>
 
-      <section id="result" hidden>
+      <section id="result" hidden tabindex="-1" aria-label="本次旅行结果">
         <div class="layout">
           <div class="photo">
             <div id="mount">
               <img id="poster" alt="" hidden>
               <div id="develop" role="status" hidden>正在冲印你的旅行海报…</div>
+            </div>
+            <div id="formats" role="group" aria-label="海报版式">
+              <button id="journal" aria-pressed="false"><i aria-hidden="true"></i>旅行刊物</button>
+              <button id="social" aria-pressed="false"><i aria-hidden="true"></i>社交方图</button>
             </div>
             <div id="tune">
               <button id="background" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#pin"/></svg>换场景</button>
@@ -84,11 +92,12 @@
               <button id="stylist" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#spark"/></svg>换造型</button>
             </div>
             <div id="actions">
-              <button id="enlarge" class="secondary" aria-haspopup="dialog">看大图</button>
+              <button id="enlarge" disabled class="secondary" aria-haspopup="dialog">看大图</button>
               <a id="save" class="primary" aria-disabled="true"><svg aria-hidden="true"><use href="#down"/></svg>保存海报</a>
               <button class="secondary" id="share" hidden>分享</button>
             </div>
             <p class="note" id="tip"></p>
+            <button id="fallback" aria-haspopup="dialog" hidden>没存到？打开全图留存</button>
           </div>
           <div id="waiting" hidden>
             <div id="letterhead"><svg class="stamp" aria-hidden="true"><use href="#stamp"/></svg></div>
@@ -100,7 +109,7 @@
             <button class="primary wide" id="later" hidden>用自拍生成我的海报</button>
             <button class="sampleLink" id="guest" hidden>先看示例人物海报</button>
           </div>
-          <div class="summary">
+          <div id="summary" class="summary">
             <p class="eyebrow" id="issued"></p>
             <h2 id="name" tabindex="-1"></h2>
             <div id="labels"></div>
@@ -110,6 +119,7 @@
               <h3 id="vehicle"></h3>
               <p id="moments"></p>
               <p id="meaning"></p>
+              <p id="vehicleNote">趣味联想，供旅行游戏使用。</p>
             </div>
             <details id="why">
               <summary>哪些选择藏在我的海报里？</summary>
@@ -117,9 +127,10 @@
             </details>
             <div id="notice" hidden>
               <p id="task" role="status"></p>
+              <button id="retain" class="secondary wide" hidden>沿用这套 · 免费</button>
               <button id="retrieve" class="secondary wide" hidden></button>
             </div>
-            <button id="original" hidden>还原初次匹配</button>
+            <button id="original" hidden>还原本次推荐</button>
             <button class="secondary wide" id="addPhoto" hidden>换成我的自拍</button>
             <div class="links">
               <button id="swapPhoto">换张自拍</button><button id="revise">修改答案</button><button id="restart">再测一次</button>
@@ -129,12 +140,12 @@
       </section>
       <div id="loading" role="status"><a href="/road" aria-label="重新加载旅行照相馆">正在准备旅行车票…</a><noscript>请开启 JavaScript 后重新打开。</noscript></div>
     </main>
-    <footer><span id="footnote" role="status">鸿蒙智行 · 内部试样</span><i></i><span>趣味体验，车色待审</span></footer>
+    <footer><span id="footnote" role="status">鸿蒙智行 · 内部试样</span><i></i><span>趣味匹配，不构成购车建议</span></footer>
   </div>
   <dialog id="rules" aria-labelledby="ruleTitle">
     <h2 id="ruleTitle">关于这趟旅行</h2>
     <p id="guideRules">跟着直觉选 12 次，看看问界、智界、享界、尊界、尚界的 22 位旅伴里，谁和你最合拍。改答案会更新匹配，已经画好的人物可以继续用。</p>
-    <p id="privacyRules">先传照，第 3 题答完开始绘制。也可以先答题，最后再传照，或全程用示例人物。换场景、查看和保存不消耗试画次数。<br><br>答案仅在当前标签页暂存。确认后，本机裁出单人头像，和穿搭参考一起发给火山方舟。本机在内存里保留裁切照和人物 30 分钟。清除本机记录无法撤回已发出的绘制。</p>
+    <p id="privacyRules">先传照，第 3 题答完开始绘制。也可以先答题，最后再传照，或全程用示例人物。换场景、查看和保存不消耗试画次数。<br><br>答案仅在当前标签页暂存。确认后，本机裁出单人头像，和穿搭参考一起发给火山方舟。裁切照、人物和作品在本机内存暂存 30 分钟。主动清除只作用于本机，已发出的云端请求无法撤回，云端留存与删除按服务方规则执行，下载文件需自行管理。</p>
     <p>这是一次想象中的旅行，结果随当下的选择变化，不用于心理评估或购车决策。</p>
     <p class="small" id="balance"></p>
     <button id="forget" hidden>清除人物并退出</button>
@@ -142,7 +153,7 @@
   </dialog>
   <dialog id="answers" aria-labelledby="answerTitle">
     <h2 id="answerTitle">翻看这趟旅行</h2>
-    <p id="editHint">改一题就能回来看结果。改答不会自动再画。</p>
+    <p id="editHint">改答后重新匹配，保留已画人物。新造型需另行确认。</p>
     <div id="stops"></div>
     <button class="secondary wide" id="keepTrip">保留当前结果</button>
   </dialog>
@@ -154,11 +165,12 @@
     <div id="viewFrame" tabindex="0" aria-label="可滚动查看海报细节">
       <img id="detail" alt="">
     </div>
+    <p id="captureHint" hidden>长按试试保存原图。若只能截图，请保留 AI 标识。截图不含原图元数据。</p>
   </dialog>
   <dialog id="studio" aria-labelledby="photoTitle">
     <form id="portrait">
       <div class="rollHeader" id="rollHeader">
-        <span class="eyebrow"><svg aria-hidden="true"><use href="#spark"/></svg> 旅行照相馆</span>
+        <span class="eyebrow"><svg aria-hidden="true"><use href="#spark"/></svg> 旅行照相馆 · 04</span>
       </div>
       <h2 id="photoTitle">把你画进旅途</h2>
       <p id="lookNote"></p>

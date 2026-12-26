@@ -175,17 +175,18 @@ def serve(handler, path, manifest, enabled):
             return handler.send(200, "text/html; charset=utf-8", page.encode())
         if name == "guide-book":
             cases = json.loads((ROOT / "itinerary_examples.json").read_text(encoding="utf-8"))
-            return handler.json(200, {**album.ALBUM, "plan": edition.PLAN, "examples": cases})
+            return handler.json(200, {**edition.BOOK, "plan": edition.PLAN, "examples": cases})
         if name == "studio-book":
-            return handler.json(200, {**album.ALBUM, "plan": edition.PLAN, "studio": films.config()})
+            return handler.json(200, {**edition.BOOK, "plan": edition.PLAN, "studio": films.config()})
         if name in ("portrait-card.webp", "portrait-source.webp", "portrait-preview.webp"):
             return handler.send(200, "image/webp", (ROOT / "examples" / name).read_bytes())
         if name.startswith("print/") and name.endswith(".png"):
-            key = name[6:-4]
-            if key not in edition.CHOICES:
+            try:
+                key, layout = edition.parse_print(name[6:-4])
+            except ValueError:
                 return handler.json(404, {"error": "没有这张试样"})
             try:
-                return handler.send(200, "image/png", edition.sample(key, manifest["generated_at"]))
+                return handler.send(200, "image/png", edition.sample(key, manifest["generated_at"], layout))
             except (OSError, ValueError):
                 return handler.json(503, {"error": "示例未冲印成功，请再试一次"})
     if proof and name in ("original.webp", "portrait.webp", "journey.webp"):

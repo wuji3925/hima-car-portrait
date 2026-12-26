@@ -39,12 +39,43 @@ def stamp(draw, x, y, code):
     draw.text((x, y+67), "HIMA", font=font(24, "latin"), fill=RED, anchor="mm")
 
 
+def fit_line(draw, position, value, size, width, color, face="bold", anchor="lm"):
+    while size > 22 and draw.textlength(value, font=font(size, face)) > width:
+        size -= 1
+    if draw.textlength(value, font=font(size, face)) > width:
+        raise ValueError("封面文案过长")
+    draw.text(position, value, font=font(size, face), fill=color, anchor=anchor)
+
+
+def social_card(photo, profile, choice, sample):
+    """方形版保留相同的 1252×939 内页及可视标识，不裁头脚，不在车身上叠字。"""
+    # 热色地景配深海蓝，冷色地景配墨绿。整条底色和题签都在原图之外。
+    sea = choice["place"] in {"南岸", "平潭", "北戴河", "伊犁", "上海", "西安"}
+    bg, accent = ("#12344e", "#ffba76") if sea else ("#113c39", "#f4ce77")
+    card = Image.new("RGB", (1252, 1252), bg)
+    card.paste(photo, (0, 0))
+    d = ImageDraw.Draw(card)
+    fit_line(d, (45, 1027), profile["title"], 108, 700, PAPER, "title")
+    fit_line(d, (1206, 1004), choice["place"], 44, 452, accent, anchor="rm")
+    fit_line(d, (1206, 1067), profile["name"], 39, 489, PAPER, anchor="rm")
+    fit_line(d, (49, 1134), profile["short"], 46, 1148, PAPER, "regular")
+    d.line((49, 1181, 1204, 1181), fill="#77908c", width=2)
+    d.text((49, 1217), "HIMA   /   旅行人格", font=font(31, "bold"), fill=accent, anchor="lm")
+    note = "AI 生成  ·  " + ("虚构示例  ·  " if sample else "") + "内部校样"
+    if choice["pending"]:
+        note += "  ·  车色待审"
+    fit_line(d, (1203, 1217), note, 32, 820, "#f0eee1", anchor="rm")
+    return card
+
+
 def frame_photo(photo, book, choice, sample):
     assert photo.size == (1252, 939)
     card = Image.new("RGB", (1320, 1650), PAPER)
     d = ImageDraw.Draw(card)
     code = choice["road"][:3]
     profile = book["profiles"][code]
+    if choice.get("layout") == "social":
+        return social_card(photo, profile, choice, sample)
     number = list(book["profiles"]).index(code) + 1
     model = profile["name"]
     # 把长版型名提升到标签行，让车名和车色在小屏上仍可读。
@@ -61,7 +92,7 @@ def frame_photo(photo, book, choice, sample):
     if book.get("album"):
         caption = "新刊 03  ·  内部试装" + ("  ·  车色待审" if choice["pending"] else "")
     if choice.get("travel_issue"):
-        caption = ("示例人物" if sample else "旅行特刊  04") + "  ·  内部试装" + ("  ·  车色待审" if choice["pending"] else "")
+        caption = ("虚构示例" if sample else "旅行特刊  04") + "  ·  内部校样" + ("  ·  车色待审" if choice["pending"] else "")
     d.text((1268, 75), caption, fill=RED, font=font(32, "bold"), anchor="rm")
     card.paste(photo, (34, 138))
     d.text((62, 1147), "我的旅行人格", font=font(37, "bold"), fill=RED, anchor="lm")
