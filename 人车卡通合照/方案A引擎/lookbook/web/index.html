@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f6f0">
+  <title>开去好天气 · 鸿蒙智行旅行照相馆</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="plates.js"></script>
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 54 46" width="54" height="46">
+        <path fill="#eb542f" d="M5 26a22 22 0 0 1 44 0H5Z"/>
+        <path fill="#193f3a" d="M0 28h54l-8 5H30l-7 10H7L26 31H5z"/>
+        <path fill="#193f3a" d="M34 35h9l-2 8h-8z"/>
+        <path fill="none" stroke="#fff6df" stroke-width="2.2" d="M5 22q13-1 18-7l3 3 4-3 5 4q6-1 14 3"/>
+      </svg>
+      <div>旅行照相馆<small>HIMA&nbsp; / &nbsp;ON THE ROAD</small></div>
+    </div>
+    <div class="edition"><span>开去好天气</span><em>Vol. 01</em></div>
+    <button class="quiet" id="info" aria-label="打开本期说明">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg>本期说明
+    </button>
+  </header>
+  <main>
+    <section class="feature" aria-label="预览与保存">
+      <div class="image">
+        <img src="thumbs/B11-card.jpg" id="fallback" alt="海风来信">
+        <canvas id="photo" width="1252" height="939" role="img" aria-label="旅行海报"></canvas>
+        <span id="loading" role="status">正在装入画面…</span>
+        <button id="solo" aria-pressed="false" title="隐藏人物和人影，对照车身轮廓">只看车景</button>
+        <button id="enlarge" aria-label="放大预览" title="放大预览">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+        </button>
+      </div>
+      <div class="tools">
+        <div class="seg" aria-label="海报版式">
+          <button data-mode="yes" aria-pressed="true">题签版</button>
+          <button data-mode="no" aria-pressed="false">纯画面</button>
+        </div>
+        <button id="shuffle" class="plain" title="保留爱车，换一组适合的场景和造型">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h3c4 0 8 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-3.5m4-5C15 8 16 6 18 6h3m-3-3 3 3-3 3"/></svg>
+          <span>换个搭配</span>
+        </button>
+        <button id="save" class="strong" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>保存<span>原图</span>
+        </button>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+    </section>
+    <aside>
+      <nav aria-label="切换选片工具" id="tabs">
+        <button data-tab="picks" aria-pressed="true">精选</button>
+        <button data-tab="scene" aria-pressed="false">风景</button>
+        <button data-tab="look" aria-pressed="false">穿搭</button>
+        <button data-tab="car" aria-pressed="false">爱车</button>
+        <button id="pairOpen" aria-haspopup="dialog" title="用当前车色制作竖版明信片" disabled>双景</button>
+      </nav>
+      <div class="selector" id="selector"></div>
+      <div class="choices" id="choices" tabindex="0" aria-label="选片列表"></div>
+    </aside>
+    <div class="summary">
+      <div class="data" aria-live="polite">
+        <span id="location"></span><b id="wardrobe"></b><span id="car"></span>
+      </div>
+      <small>创意试装 · 含待审车色 · 非实车摄影</small>
+    </div>
+  </main>
+  <dialog id="pairDialog" aria-labelledby="pairTitle">
+    <div class="pairWrap">
+      <div class="pairPaper">
+        <canvas id="pairCanvas" role="img" aria-label="同车双景" width="1536" height="2048"></canvas>
+        <span id="pairNotice" role="status" hidden></span>
+      </div>
+      <section class="pairMenu">
+        <button data-close="pairDialog" class="close" aria-label="关闭双景">×</button>
+        <span class="kicker">TRAVEL JOURNAL &nbsp; / &nbsp; 3 ∶ 4</span>
+        <h2 id="pairTitle">同车双景</h2>
+        <p id="pairCar"></p>
+        <div id="pairChoices" role="group" aria-label="选择双景主题"></div>
+        <button id="savePair" class="strong" disabled>保存竖版</button>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="about">
+    <button data-close="about" class="close" aria-label="关闭说明">×</button>
+    <span class="kicker">TRAVEL JOURNAL &nbsp; / &nbsp; 01</span>
+    <h1>开去好天气</h1>
+    <p>十二张明信片，从平潭的第一阵海风，到长安城里的一盏灯。</p>
+    <p>「精选」一次换整套。「风景」「穿搭」「爱车」只换所选的一项。按「换个搭配」会保留眼前的车和车色。点「只看车景」可隐藏人物和人影，查看并保存整车。</p>
+    <p>本期有 12 个新场景、10 个经典场景，男女各 6 套服装与动作。车辆取自项目的 22 款车、139 份车色图层。色名、地名供创意参考。</p>
+    <p>人物为虚构插画，不上传照片，不调用付费模型。「双景」会用当前车型和车色制作竖版，保留「只看车景」开关。横版 1252 × 939，竖版 1536 × 2048，保存的 PNG 均含 AI 标识。请保留整份文件夹。</p>
+    <button class="strong" data-close="about">继续选片</button>
+  </dialog>
+  <dialog id="zoom"><button class="close" data-close="zoom" aria-label="关闭大图">×</button>
+    <img id="large" alt="海报原图">
+  </dialog>
+  <noscript>请使用支持 JavaScript 的桌面浏览器打开完整文件夹中的 index.html。</noscript>
+</body>
+</html>
