@@ -73,20 +73,18 @@ def _scaled(path, look_id, profile, size, height=None):
     return source.resize((width, height), Image.Resampling.LANCZOS)
 
 
-def place(path, manifest, look_id, model_id, variant):
-    """沿用已定站位的等高人物。F1 平移到前门把手，M3 维持后门轻倚。"""
+def checked_profile(manifest, model_id, variant):
+    """站位与母版一一对应，校验后供整人试用和离线选片复用。"""
     data = manifest.get("door_contact", {})
     profile = data.get("anchors", {}).get(model_id)
     if (
-        look_id not in ("F1", "M3")
-        or not profile
+        not profile
         or data.get("version") != VERSION
         or data["canvas"] != manifest["canvas"]
         or variant["draw_xywh"] != profile["frame"]
         or variant["source_box"] != profile["crop"]
     ):
         raise ValueError("缺少已标定的车门位置或车辆坐标发生变化")
-    w, h = manifest["canvas"]
     cx, cy, cw, ch = profile["frame"]
     floor = cy + ch
     left, upper, right, lower = profile["front_handle"]
@@ -95,6 +93,19 @@ def place(path, manifest, look_id, model_id, variant):
         cx < left < right <= near < far < profile["rear_hub_x"] < cx + cw and cy < upper < lower < floor
     ):
         raise ValueError("车门标注不在有效范围")
+    return profile
+
+
+def place(path, manifest, look_id, model_id, variant):
+    """沿用已定站位的等高人物。F1 平移到前门把手，M3 维持后门轻倚。"""
+    if look_id not in ("F1", "M3"):
+        raise ValueError("缺少已标定的车门位置或车辆坐标发生变化")
+    profile = checked_profile(manifest, model_id, variant)
+    w, h = manifest["canvas"]
+    cx, cy, cw, ch = profile["frame"]
+    floor = cy + ch
+    left, upper, right, lower = profile["front_handle"]
+    near, far = profile["rear_panel"]
     v4 = model_id in manifest["looks"][look_id]["适配"]
     report = {"version": VERSION, "v4": v4, "preview_only": not (v4 and variant["accepted"])}
     if v4:

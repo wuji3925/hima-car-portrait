@@ -89,4 +89,5 @@ def save_person_poster(composed, path, info, spec_version):
 
 
 def read_metadata(path) -> dict:
-    return dict(Image.open(path).info)
+    with Image.open(path) as image:
+        return dict(image.info)
