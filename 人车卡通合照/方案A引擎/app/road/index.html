@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#faf5e7">
+  <link rel="icon" href="data:,">
+  <title>旅行人格照相馆 · 鸿蒙智行</title>
+  <link rel="stylesheet" href="/road/road.css">
+</head>
+<body>
+  <svg class="library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="spark" viewBox="0 0 32 32"><path fill="currentColor" d="M16 0C14 13 13 14 0 16C13 18 14 19 16 32C18 19 19 18 32 16C19 14 18 13 16 0Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12H21M14 5L21 12L14 19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="pin" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 23S3 14 3 10a9 9 0 1 1 18 0c0 4-9 13-9 13Zm0-10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="stamp" viewBox="0 0 128 128">
+      <circle r="60" cx="64" cy="64" stroke-width="3"/><circle r="54" cx="64" cy="64" stroke-width="1.3"/>
+      <path id="arc" d="M21 67a43 43 0 0 1 86 0" stroke="none"/>
+      <text font-size="12" letter-spacing="2.2"><textPath href="#arc" startOffset="50%" text-anchor="middle">ON THE ROAD</textPath></text>
+      <circle cx="77" cy="48" r="7" fill="currentColor" stroke="none"/>
+      <path d="M26 81 54 43l23 32m-13-18 19 24m-9-13 11-10 17 23M37 66l14-5 5 5 6-9M23 81h82" stroke-width="3" stroke-linejoin="round"/>
+      <text x="64" y="99" text-anchor="middle" font-size="12" letter-spacing="2">HIMA</text>
+    </symbol>
+  </svg>
+  <div class="sheet">
+    <header>
+      <div class="brand"><b>HIMA</b><span>旅行人格照相馆</span></div>
+      <button class="help" id="help" aria-label="玩法说明"><span>?</span>玩法</button>
+    </header>
+    <main id="main">
+      <section id="home" class="layout" hidden>
+        <div class="stack">
+          <figure class="print">
+            <img id="cover" alt="云海上空一头鲸跃出霞光，卡通旅人倚在墨岭绿的享界 G9 旁">
+            <figcaption><span><svg><use href="#pin"/></svg>云海鲸游</span><i></i>SCENE &nbsp; / &nbsp; 09</figcaption>
+          </figure>
+          <svg class="stamp" aria-hidden="true"><use href="#stamp"/></svg>
+        </div>
+        <div class="intro">
+          <p class="eyebrow"><svg><use href="#spark"/></svg> ON THE ROAD <i></i> VOL. 01</p>
+          <h1 tabindex="-1">测测你的<wbr><em>旅行人格</em></h1>
+          <p class="lead">如果周末突然多了一天，你会去哪里？<br>跟着直觉选，带走你的称号和专属座驾海报。</p>
+          <button id="start" class="primary">出发，去测试 <svg><use href="#arrow"/></svg></button>
+          <p class="note">12 道情境题 <span>·</span> 约 1 分钟 <span>·</span> 无需上传照片</p>
+        </div>
+      </section>
+      <section id="quiz" hidden>
+        <div class="tools">
+          <button id="back"><svg class="reverse"><use href="#arrow"/></svg><span>上一题</span></button>
+          <progress id="progress" max="12" value="1" aria-label="答题进度"></progress>
+          <strong><span id="num"></span> / 12</strong>
+        </div>
+        <div class="layout" id="turn">
+          <figure class="print scene">
+            <img id="scene" alt="">
+            <figcaption><span><svg><use href="#pin"/></svg><span id="where"></span></span><i></i><span id="stop"></span></figcaption>
+          </figure>
+          <div class="copy">
+            <p class="eyebrow" id="chapter"></p>
+            <h2 id="question" tabindex="-1"></h2>
+            <div id="options"></div>
+          </div>
+        </div>
+      </section>
+      <section id="result" hidden>
+        <div class="layout">
+          <div class="photo">
+            <div id="mount" aria-busy="false">
+              <img id="poster" alt="" hidden>
+              <span id="develop" role="status">正在冲印你的旅行海报…</span>
+              <button class="secondary" id="reloadPic" hidden>再冲印一次</button>
+            </div>
+            <div id="looks" role="group" aria-label="选择示例人物造型"></div>
+          </div>
+          <div class="summary">
+            <p class="eyebrow" id="issued"></p>
+            <h2 id="name" tabindex="-1"></h2>
+            <div id="labels"></div>
+            <p id="story"></p>
+            <div class="ticket">
+              <div class="stub"><span>你的旅行搭档</span><svg><use href="#spark"/></svg></div>
+              <h3 id="vehicle"></h3>
+              <p id="meaning"></p>
+            </div>
+            <details id="why">
+              <summary>称号、风景和穿搭是怎么来的？</summary>
+              <div id="traces"></div>
+            </details>
+            <div id="actions">
+              <a id="save" class="primary" aria-disabled="true"><svg><use href="#down"/></svg>保存海报</a>
+              <button class="secondary" id="share" hidden>分享</button>
+            </div>
+            <p class="note" id="tip">也可以长按海报保存到相册</p>
+            <button class="secondary wide" id="openPhoto" hidden>用我的自拍生成 AI 合照</button>
+            <p id="task" role="status" hidden></p>
+            <button id="recover" class="secondary wide" hidden>恢复上次提交</button>
+            <div class="links">
+              <button id="revise">修改答案</button><button id="restart">再测一次</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div id="loading" role="status">正在准备旅行车票…</div>
+    </main>
+    <footer><span>鸿蒙智行</span><i></i><span>趣味体验，结果仅供娱乐</span></footer>
+  </div>
+  <dialog id="rules" aria-labelledby="ruleTitle">
+    <h2 id="ruleTitle">关于这趟旅行</h2>
+    <p>跟着第一感觉选 12 次。途中可以回头改答案，答完会收获一个旅行称号，以及为你搭配的车、风景和两款人物造型。</p>
+    <p>答案只在当前标签页暂存和计分。重新测试会清除这一轮选择。海报默认使用示例人物，保存时不会附上逐题答案。</p>
+    <p>这是一次想象中的旅行，结果随当下的选择变化，不用于心理评估或购车决策。</p>
+    <button class="primary" id="got">知道了</button>
+  </dialog>
+  <dialog id="answers" aria-labelledby="answerTitle">
+    <h2 id="answerTitle">翻看这趟旅行</h2>
+    <p>点任意一站，改选后直接看新海报。</p>
+    <div id="stops"></div>
+    <button class="secondary wide" id="keepTrip">保留当前结果</button>
+  </dialog>
+  <dialog id="studio" aria-labelledby="photoTitle">
+    <form id="portrait">
+      <h2 id="photoTitle">站进这张海报</h2>
+      <p id="lookNote"></p>
+      <label id="pick"><input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+        <img id="selfie" alt="自拍预览" hidden><span id="pickLabel">选择一张本人正面单人照</span></label>
+      <p class="small">选图仅在本机预览。确认后，网页服务接收照片，裁切后交由项目私有 ComfyUI 绘图机生成卡通人物。网站在 30 分钟后清理裁切照，未完成的任务延至结束，作品保留 24 小时。绘图机会留存参考图用于调试。</p>
+      <label class="agree"><input id="agree" type="checkbox" required>我同意按上述说明使用我的照片</label>
+      <p id="warning" role="alert" hidden></p>
+      <button class="primary" id="submit" disabled>确认上传并生成</button>
+      <button type="button" id="cancel">返回我的海报</button>
+    </form>
+  </dialog>
+  <script src="/road/match.js"></script>
+  <script src="/road/road.js"></script>
+</body>
+</html>

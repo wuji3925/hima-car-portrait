@@ -97,6 +97,7 @@ def build() -> dict:
                 "示例头部矩形": a.get("示例头部矩形"),
                 "脚底线": a.get("脚底线"),
                 "预览": str(a["预览"]),
+                **{k: a[k] for k in ("限定入口", "落影引用") if k in a},
             }
             # 车型库的 draw_xywh 与 V4 的车辆矩形必须一致，否则说明两套坐标已漂移。
             car = vehicles.get(car_key, {}).get("variants", {}).get(a["车色"])
@@ -150,6 +151,12 @@ def build() -> dict:
                 auxiliary["落影"][key] = asset(shadow_rel, SCENES)
             if (SCENES / fit_rel).exists():
                 auxiliary["试装图层_禁止生产使用"][key] = asset(fit_rel, SCENES)
+
+    # 同脚底线和接地面的支线站位可复用已登记落影，不复制素材文件。
+    for lid, look in looks.items():
+        for mid, fit in look["适配"].items():
+            if "落影引用" in fit:
+                auxiliary["落影"][f"{lid}_{mid}"] = auxiliary["落影"][fit["落影引用"]]
 
     manifest = {
         "schema_version": "1.0",

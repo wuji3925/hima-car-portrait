@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>旅行人格图鉴 · 鸿蒙智行</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f6f0e0;color:#17363a;margin:0;font:16px/1.7 system-ui,sans-serif}
+main{margin:auto;width:min(1220px,91%);padding:44px 0}
+h1,h2{font:900 clamp(32px,4.2vw,58px)/1.3 "Songti SC",serif;margin:12px 0}
+h2{font-size:36px}
+h3{font-size:19px;margin:15px 0 4px}
+small{font:bold 14px "Avenir Next",sans-serif;letter-spacing:2px;color:#b4421a}
+p{margin:8px 0 16px}
+nav{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}
+button{cursor:pointer;color:inherit;font:inherit;background:none;border:1px solid #b4ad98;border-radius:40px;padding:8px 17px}
+button[aria-pressed=true]{background:#17363a;color:white;border-color:transparent}
+#wall{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+#wall button{border:0;padding:0;border-radius:0;box-shadow:0 4px 14px #37280424;transition:transform .18s}
+#wall button:hover{transform:translateY(-5px)}
+img{display:block;width:100%;aspect-ratio:4/5}
+dialog{width:min(1000px,94%);color:inherit;background:#fffaf0;padding:24px;border:none;border-radius:18px;max-height:94vh}
+dialog::backdrop{background:#152d2ec9}
+article{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:26px}
+article img{box-shadow:0 4px 14px #37280424}
+#close{float:right;font-size:14px}
+article nav{gap:6px;margin:8px 0}
+article nav button{font-size:14px;padding:9px 12px}
+#voice{color:#a43d19}
+@media(max-width:840px){#wall{grid-template-columns:repeat(2,1fr);gap:15px}article{grid-template-columns:1fr}article img{max-width:350px;margin:auto}main{padding-top:28px}button{font-size:14px}h2{font-size:28px}dialog{padding:16px}}
+</style>
+<main>
+  <small>HIMA  /  ON THE ROAD</small>
+  <h1>12 种旅行人格</h1>
+  <p>每个称号有两处风景、四套穿搭。点开海报，可以查看匹配理由，试穿不同造型。</p>
+  <nav id="cars" aria-label="按车型筛选"></nav>
+  <div id="wall"></div>
+</main>
+<dialog id="detail" aria-labelledby="title">
+  <article>
+    <img id="view" alt="示例海报">
+    <div>
+      <button id="close">关闭</button>
+      <small id="voice"></small><h2 id="title"></h2>
+      <p id="story"></p><h3 id="car"></h3><p id="reason"></p>
+      <h3>取景</h3>
+      <nav id="places" aria-label="取景"></nav>
+      <h3>示例造型</h3>
+      <nav id="outfits" aria-label="示例造型"></nav>
+    </div>
+  </article>
+</dialog>
+<script>/* book */</script>
+<script>
+const $ = id => document.getElementById(id);
+const {profiles, pictures, vehicles, outfits} = window.tripBook;
+function tabs(id,list,init,change){
+  $(id).replaceChildren(...list.map((label,i)=>{
+    const b=document.createElement('button');
+    b.textContent=label;
+    b.onclick=()=>{
+      for(const btn of $(id).children)btn.setAttribute('aria-pressed',btn===b);
+      change(i);
+    };
+    return b;
+  }));
+  $(id).children[init].click();
+}
+function openCard(code,frame,look){
+  const p=profiles[code], v=vehicles[code[0]];
+  $('voice').textContent=[{w:'探索',c:'相伴',a:'审美'}[code[0]],code[1]==='s'?'随心出发':'有备而来',
+    code[2]==='o'?'乐于分享':'静静感受'].join(' · ');
+  $('title').textContent=p.title;
+  $('story').textContent=p.story;
+  $('car').textContent=v.name;
+  $('reason').textContent=v.line;
+  const update=()=>{
+    $('view').src=pictures[[code,frame,look].join('-')];
+    $('view').alt=[p.title,p.scenes[frame],outfits[look]].join(' · ');
+  };
+  tabs('places',p.scenes,frame,i=>{frame=i;update()});
+  tabs('outfits',p.pair.map(k=>outfits[k]),p.pair.indexOf(look),i=>{look=p.pair[i];update()});
+  $('detail').showModal();
+  $('detail').scrollTop=0;
+}
+$('close').onclick=()=>$('detail').close();
+tabs('cars',['全部称号',...Object.values(vehicles).map(v=>v.name)],0,i=>{
+  const type=Object.keys(vehicles)[i-1];
+  $('wall').replaceChildren(...Object.entries(profiles).filter(([code])=>!type||code[0]===type)
+    .map(([code,p],j)=>{
+      const b=document.createElement('button'), img=new Image();
+      const frame=[1,0,0,1,1,1,0,0,1,0,1,0][Object.keys(profiles).indexOf(code)];
+      const look=p.pair[(j%4>1?2:0)+p.first];
+      img.src=pictures[[code,frame,look].join('-')];
+      img.alt=p.title+' · '+vehicles[code[0]].name;
+      b.append(img);
+      b.onclick=()=>openCard(code,frame,look);
+      return b;
+    }));
+});
+</script>
+</html>
