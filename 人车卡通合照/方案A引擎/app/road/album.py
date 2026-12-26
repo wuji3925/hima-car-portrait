@@ -10,6 +10,23 @@ from lookbook.book import Book
 from . import BOOK, ROOT, frame_photo, webp
 
 
+def validate_postcard(entry, looks, clues):
+    """每道收尾题固定三个答案。用一条较早的偏好区分同一氛围里的两种造型。"""
+    if len(entry["clues"]) != 4 or len({s[:-1] for s in entry["clues"]}) != 4 or not set(entry["clues"]) <= clues:
+        raise ValueError("取景线索必须来自前十题")
+    if set(entry["moments"]) != set("abc"):
+        raise ValueError("每处取景都需要覆盖三种回忆方式")
+    assigned = []
+    for options in entry["moments"].values():
+        if set(options) != {"*"} and not (
+            len(options) == 2 and set(options) <= clues and len({key[:-1] for key in options}) == 1
+        ):
+            raise ValueError("同组造型必须按同一道偏好题区分")
+        assigned.extend(options.values())
+    if sorted(assigned) != sorted(looks):
+        raise ValueError("每个推荐造型需要且只需要一条匹配规则")
+
+
 def build_book():
     issue = json.loads((ROOT / "new_issue.json").read_text(encoding="utf-8"))
     index = catalog.read_index()
@@ -19,27 +36,31 @@ def build_book():
         raise ValueError("新刊选项与源索引不一致")
     if issue["routes"].keys() != BOOK["profiles"].keys():
         raise ValueError("车型与目的地清单不一致")
-    # 沿用原十道计分题的选项语义。原第 8 题换成动作图选，取景与动作依次排在最后。
+    # 前十道题沿用经典版的计分语义。所有玩家看到的十二张明信片固定，不随答案改变。
     numbers = [i for i, q in enumerate(BOOK["questions"], 1) if not q.get("axis")]
     renumber = {n: i for i, n in enumerate(numbers, 1)}
     questions = issue["questions"]
-    if len(questions) != len(numbers) or len({q["scene"] for q in questions}) != len(numbers):
+    if len(questions) != 12 or {q["scene"] for q in questions} != scenes.keys():
         raise ValueError("每一站需要一个独立的场景")
-    for q, n in zip(questions, numbers, strict=True):
+    for q in questions:
+        if [opt[0] for opt in q["options"]] != list("abc") or not all(len(v) == 5 for v in q["options"]):
+            raise ValueError("新刊每题需要三个完整的文字选项")
+    for q, n in zip(questions[:-2], numbers, strict=True):
         original = BOOK["questions"][n - 1]["options"]
         if q["scene"] not in scenes or [(v[0], v[2]) for v in q["options"]] != [(v[0], v[2]) for v in original]:
             raise ValueError("新刊场景或选项所代表的偏好与原题不符")
-    questions.extend([
-        dict(axis="frame", when="最后一站", question="这张旅行合影，你想在哪儿拍？"),
-        dict(axis="pose", when="按下快门", question="这一张，想怎么入镜？"),
-    ])
+    clues = {f"{i}{v}" for i in range(1, len(numbers) + 1) for v in "abc"}
+    if issue["postcards"].keys() != scenes.keys():
+        raise ValueError("缺少新刊取景规则")
     locations = {}
     for key, scene in scenes.items():
         looks = [scene["hero"]["look"], *scene["also"]]
         if len(looks) != len(set(looks)) or not set(looks) <= models.keys():
             raise ValueError("新刊推荐造型不完整")
         locations[key] = {k: scene[k] for k in ("place", "subject", "title", "kind")}
-        locations[key].update(looks=looks, prompt=hero[key])
+        rules = issue["postcards"][key]
+        validate_postcard(rules, looks, clues)
+        locations[key].update(looks=looks, prompt=hero[key], **rules)
     profiles = copy.deepcopy(BOOK["profiles"])
     for code, p in profiles.items():
         p["signals"] = "".join(p["signals"][i - 1] for i in numbers) + "--"
@@ -48,10 +69,12 @@ def build_book():
                 p[field] = [renumber[n] for n in p[field]]
         del p["pair"], p["first"]
         routes = issue["routes"][code]
-        p["scenes"], p["preferred"], p["quotes"] = map(list, zip(*routes, strict=True))
+        p["scenes"], p["preferred"], p["quotes"], p["tones"] = map(list, zip(*routes, strict=True))
+        if len(set(p["tones"])) != 2 or not set(p["tones"]) <= set("abc"):
+            raise ValueError("两条路线需要不同的告别偏好")
         if len(routes) != 2 or len(set(p["scenes"])) != 2 or any(
                 look not in locations[scene]["looks"] or not quote or len(quote) > 26
-                for scene, look, quote in routes):
+                for scene, look, quote, _ in routes):
             raise ValueError("请为两条路线选择各自的推荐动作")
         del p["quote"]
     return dict(version=issue["version"], album=True, proof=True, consent=None, released=[],
@@ -71,6 +94,26 @@ def combinations():
 
 
 CHOICES = dict(combinations())
+
+
+def sample_answers(code, frame, look):
+    """图鉴使用的示例。以车型的标准答法为起点，必要时只调整一个早期选项。
+    线上匹配只在浏览器运行。测试用同一份 match.js 回放这里的每条示例。
+    """
+    p = ALBUM["profiles"][code]
+    scene = ALBUM["locations"][p["scenes"][frame]]
+    answers = list(p["signals"][:10])
+    for memory, group in scene["moments"].items():
+        for clue, pose in group.items():
+            if pose != look:
+                continue
+            if clue != "*":
+                answers[int(clue[:-1]) - 1] = clue[-1]
+            return "".join(answers) + p["tones"][frame] + memory
+    raise ValueError("没有适合这个动作的答题示例")
+
+
+EXAMPLES = {key: sample_answers(*choice) for key, choice in CHOICES.items()}
 
 
 @lru_cache(maxsize=1)
@@ -123,7 +166,7 @@ def illustration(name, version):
     if name in ALBUM["locations"]:
         return webp(book.scene(name)[0], 920, 86)
     if name in ALBUM["outfits"]:
-        # 直接用成片的人物图层作选项，不把真人参考或身体素材发送给模型。
+        # 结果页用成片的人物图层试装，不把真人参考或身体素材发送给模型。
         import io
         from PIL import Image
         image = book.subject(name)[0].copy()

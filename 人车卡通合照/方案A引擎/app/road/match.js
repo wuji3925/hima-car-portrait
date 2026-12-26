@@ -49,36 +49,33 @@ function rankTrip(book, answers) {
   };
 }
 
-// 新刊只给出该称号的两条路线。动作取自所选空景的原配推荐，首项按车型定制。
-function tripQuestion(book, answers, index) {
-  const q = book.questions[index];
-  if (!book.album || !q?.axis) return q;
-  const score = rankTrip(book, answers);
-  if (!score) return null;
-  const p = book.profiles[score.profile];
-  if (q.axis === "frame")
-    return {
-      ...q,
-      options: p.scenes.map((key) => {
-        const loc = book.locations[key];
-        return [key, loc.prompt, loc.place + " · " + loc.subject];
-      }),
-    };
-  const scene = answers[10],
-    frame = p.scenes.indexOf(scene);
-  if (frame < 0) return null;
-  const looks = [
-    ...new Set([p.preferred[frame], ...book.locations[scene].looks]),
-  ];
-  return {
-    ...q,
-    scene,
-    options: looks.map((look) => [
-      look,
-      book.phrases[look],
-      book.actions[look],
-    ]),
-  };
+// 十二张题卡的文案和配图固定，直到交卷才将三种告别心情与回忆方式转成画面。
+function tripQuestion(book, _answers, index) {
+  return book.questions[index];
+}
+
+function photoMatch(book, p, answers) {
+  const [goodbye, memory] = answers.slice(10);
+  if (!["a", "b", "c"].includes(goodbye) || !["a", "b", "c"].includes(memory))
+    return null;
+  const hit = (cue) => answers[Number(cue.slice(0, -1)) - 1] === cue.slice(-1);
+  // 每条路线各有一个更契合的告别方式。遇到第三种，比较此前四条线索。
+  let frame = p.tones.indexOf(goodbye);
+  if (frame === -1) {
+    const [a, b] = p.scenes.map(
+      (scene) => book.locations[scene].clues.filter(hit).length,
+    );
+    frame = b > a ? 1 : 0;
+  }
+  // 同一地点的三个回忆方向互不重叠。若有两个动作，用前面一道偏好题区分。
+  const group = book.locations[p.scenes[frame]].moments[memory];
+  const options = Object.values(group);
+  const suffix = Object.keys(group).find(hit);
+  const look =
+    group["*"] ||
+    group[suffix] ||
+    (options.includes(p.preferred[frame]) ? p.preferred[frame] : options[0]);
+  return { frame, look };
 }
 
 function matchTrip(book, answers) {
@@ -87,11 +84,8 @@ function matchTrip(book, answers) {
   const score = rankTrip(book, answers);
   if (!score) return null;
   if (book.album) {
-    const frame = book.profiles[score.profile].scenes.indexOf(answers[10]);
-    const look = answers[11];
-    if (frame < 0 || !book.locations[answers[10]].looks.includes(look))
-      return null;
-    return { ...score, frame, look };
+    const photo = photoMatch(book, book.profiles[score.profile], answers);
+    return photo ? { ...score, ...photo } : null;
   }
   for (const [i, q] of book.questions.entries()) {
     if (!q.axis) continue;

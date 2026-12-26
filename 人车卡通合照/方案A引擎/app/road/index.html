@@ -59,10 +59,16 @@
           <div class="copy">
             <p class="eyebrow" id="chapter"></p>
             <h2 id="question" tabindex="-1"></h2>
-            <p id="hint" hidden></p>
             <div id="options"></div>
           </div>
         </div>
+      </section>
+      <section id="darkroom" role="status" aria-live="polite" hidden>
+        <div class="envelope" aria-hidden="true">
+          <div class="letter"><svg><use href="#stamp"/></svg></div>
+        </div>
+        <p class="eyebrow">五界同行 <i></i> 12 / 12</p>
+        <h2>正在冲印你的旅行海报</h2>
       </section>
       <section id="result" hidden>
         <div class="layout">
@@ -74,6 +80,7 @@
             </div>
             <div id="locations" role="group" aria-label="切换取景" hidden></div>
             <div id="looks" role="group" aria-label="选择示例人物造型"></div>
+            <button id="original" hidden>还原初次匹配</button>
           </div>
           <div class="summary">
             <p class="eyebrow" id="issued"></p>

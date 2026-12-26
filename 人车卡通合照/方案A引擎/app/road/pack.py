@@ -102,21 +102,22 @@ def review_table(book, out):
     with (out / "答题与结果对照.csv").open("w", encoding="utf-8-sig", newline="") as stream:
         table = csv.writer(stream)
         table.writerow(["品牌", "车型及版本", "称号", "地点", "取景", "车色", "动作", "穿搭",
-                        "该景推荐", "海报寄语", "关键题", "前十题答法示例", "第11题取景",
-                        "第12题动作", "车型匹配理由", "内部试装编号"])
+                        "图鉴首图", "海报寄语", "车型关键题", "前十题答法示例", "第11题告别之前",
+                        "第12题一年以后", "车型匹配理由", "内部试装编号"])
         for code, p in book["profiles"].items():
-            answers = p["signals"][:10].upper()
-            clues = " ".join(f"{n:02}{answers[n-1]}" for n in p["keys"])
+            clues = " ".join(f"{n:02}{p['signals'][n-1].upper()}" for n in p["keys"])
             for frame, scene in enumerate(p["scenes"]):
                 loc = book["locations"][scene]
                 first = p["preferred"][frame]
                 for pos, look in enumerate(dict.fromkeys([first, *loc["looks"]])):
+                    key = f"{code}-{frame}-{look}"
+                    route = album.EXAMPLES[key]
+                    last = [v.upper() + " " + next(o[1] for o in book["questions"][i]["options"] if o[0] == v)
+                            for i, v in enumerate(route[-2:], 10)]
                     table.writerow([p["brand"], p["name"], p["title"], loc["place"], loc["subject"],
                                     p["colors"][frame], book["actions"][look], book["outfits"][look],
-                                    "推荐" if not pos else "", p["quotes"][frame], clues, answers,
-                                    "AB"[frame] + " " + loc["prompt"],
-                                    "ABCDE"[pos] + " " + book["phrases"][look], p["line"],
-                                    f"{code}-{frame}-{look}"])
+                                    "首图" if not pos else "", p["quotes"][frame], clues,
+                                    route[:10].upper(), *last, p["line"], key])
 
 
 def package(manifest, out, classic):
@@ -137,7 +138,8 @@ def package(manifest, out, classic):
     for page, script, output in (("index", "road", "旅行人格照相馆"), ("gallery", "gallery", "旅行人格图鉴")):
         html = read(page + ".html").replace(f'<link rel="stylesheet" href="/road/{script}.css">',
                                              "<style>" + read(script + ".css") + "</style>")
-        data = json.dumps(book, ensure_ascii=False).replace("</", "<\\/")
+        edition = {**book, "examples": album.EXAMPLES} if page == "gallery" and not classic else book
+        data = json.dumps(edition, ensure_ascii=False).replace("</", "<\\/")
         html = html.replace('<script src="/road/match.js"></script>',
                             "<script>window.tripBook=" + data +
                             ";</script><script>" + read("match.js") + "</script>")

@@ -162,9 +162,9 @@ def serve(handler, path, manifest, enabled):
     if name in files:
         filename, mime = files[name]
         return handler.send(200, mime + "; charset=utf-8", (ROOT / filename).read_bytes())
-    if proof and name == "book":
-        from .album import ALBUM
-        return handler.json(200, ALBUM)
+    if proof and name in ("book", "guide-book"):
+        from .album import ALBUM, EXAMPLES
+        return handler.json(200, ALBUM if name == "book" else {**ALBUM, "examples": EXAMPLES})
     if name in ("book", "classic-book"):
         return handler.json(200, {**BOOK, "scenery": list(manifest["backgrounds"]),
                                   "consent": CONSENT if enabled else None, "proof": proof,

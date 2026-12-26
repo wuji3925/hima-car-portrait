@@ -30,7 +30,8 @@
       const r = JSON.parse(sessionStorage.getItem(storageKey));
       if (
         !r ||
-        !["quiz", "result"].includes(r.page) ||
+        !["quiz", "darkroom", "result"].includes(r.page) ||
+        (r.page === "darkroom" && !book.album) ||
         !Array.isArray(r.answers) ||
         !Number.isInteger(r.step) ||
         r.step < 0 ||
@@ -43,7 +44,8 @@
         )
       )
         return empty();
-      if (r.page === "result" && !matchTrip(book, r.answers)) return empty();
+      if ((r.page !== "quiz" || r.editing) && !matchTrip(book, r.answers))
+        return empty();
       return r;
     } catch {
       return empty();
@@ -65,7 +67,8 @@
   }
   function page(id) {
     round.page = id;
-    for (const part of ["home", "quiz", "result"]) $(part).hidden = part !== id;
+    for (const part of ["home", "quiz", "darkroom", "result"])
+      $(part).hidden = part !== id;
     window.scrollTo(0, 0);
     keep();
   }
@@ -96,55 +99,18 @@
     $("coverPlace").textContent = loc.place + " · " + loc.subject;
     $("coverIssue").textContent = "ON THE ROAD";
     $("lead").replaceChildren(
-      "翻过十张旅行明信片，遇见和你合拍的车。",
+      "跟着直觉，走过十二个旅行瞬间。",
       document.createElement("br"),
-      "最后两站，选好风景和造型，拍张合影。",
+      "最后一站，揭晓你的称号和人车合影。",
     );
     $("guideRules").textContent =
-      "跟着直觉走过十站，遇见五界里的旅行搭档。最后从两处风景中选一处，再挑一个入镜动作。换景、换动作都能保留你的称号。";
+      "每一站，选一个最像你的回答。答完十二题，一起揭晓你的旅行称号、五界搭档和专属海报。没有标准答案，跟着第一感觉走就好。";
     $("privacyRules").textContent =
       "本次使用旅行新刊的虚构人物和插画。答案只在当前标签页暂存，重测会清空。保存海报不包含逐题答案。新刊仅供内部试装。";
     $("editHint").textContent =
-      "点一站就能改。若新路线不再包含原来的场景或动作，会请你重新选一下。";
+      "点一站就能改。改选后会重新匹配海报，其他答案都会保留。";
     $("classicVersion").hidden = !!book.pictures;
   }
-  function imageOption(button, q, key, label, title, index) {
-    const thumb = new Image();
-    thumb.alt = "";
-    thumb.src = picture(key);
-    thumb.dataset.asset = key;
-    const words = document.createElement("span");
-    const head = document.createElement("strong");
-    head.textContent = title;
-    const desc = document.createElement("small");
-    desc.textContent = label;
-    words.append(head, desc);
-    button.append(thumb, words);
-    if (q.axis !== "pose") return;
-    const outfit = document.createElement("span");
-    outfit.className = "outfit";
-    outfit.textContent = " · " + book.outfits[key];
-    head.append(outfit);
-    if (index === 0) {
-      const tag = document.createElement("em");
-      tag.textContent = "推荐";
-      head.append(tag);
-    }
-  }
-  function trimTrip() {
-    if (!book.album) return;
-    for (let i = 10; i < round.answers.length; i++) {
-      if (
-        !tripQuestion(book, round.answers, i)?.options.some(
-          ([key]) => key === round.answers[i],
-        )
-      ) {
-        round.answers.length = i;
-        break;
-      }
-    }
-  }
-
   function question() {
     const i = round.step,
       q = tripQuestion(book, round.answers, i);
@@ -156,44 +122,33 @@
         : "返回";
     $("num").textContent = pad(i + 1);
     $("progress").value = i + 1;
-    const visual = book.album && q.axis;
-    $("turn").dataset.axis = visual || "";
-    $("scenePrint").hidden = visual === "frame";
-    if (q.scene) {
-      const caption = book.album
-        ? book.locations[q.scene].place +
-          " · " +
-          book.locations[q.scene].subject
-        : q.scene;
-      $("scene").src = scene(i);
-      $("scene").dataset.asset = q.scene;
-      $("scene").alt = caption + "风景";
-      $("where").textContent = caption;
-    }
-    $("hint").hidden = !visual;
-    $("hint").textContent =
-      visual === "frame"
-        ? "从你喜欢的片段里，挑了两处风景。"
-        : "选一套喜欢的穿搭和动作，拍好后还可以换。";
+    const caption = book.album
+      ? book.locations[q.scene].place + " · " + book.locations[q.scene].subject
+      : q.scene;
+    $("scene").src = scene(i);
+    $("scene").alt = caption + "风景";
+    $("where").textContent = caption;
     $("stop").textContent = "STOP  " + pad(i + 1);
     $("chapter").textContent = "第 " + pad(i + 1) + " 站  /  " + q.when;
-    if (visual === "pose") {
-      const compact = document.createElement("span");
-      compact.className = "compactPlace";
-      compact.textContent = " · " + $("where").textContent;
-      $("chapter").append(compact);
-    }
-    $("question").textContent = q.question;
+    // 让短引文在小屏上保持完整，仍按文本渲染题库。
+    $("question").replaceChildren(
+      ...(book.album && i >= 10
+        ? q.question.match(/[^，。？]+[，。？]?/g)
+        : [q.question]
+      ).map((part) => {
+        if (!book.album || i < 10) return part;
+        const phrase = document.createElement("span");
+        phrase.textContent = part;
+        return phrase;
+      }),
+    );
     $("options").replaceChildren(
-      ...q.options.map(([code, label, title], index) => {
+      ...q.options.map(([code, label], index) => {
         const button = document.createElement("button");
         button.className = "answer";
-        if (visual) imageOption(button, q, code, label, title, index);
-        else {
-          const letter = document.createElement("b");
-          letter.textContent = "ABC"[index];
-          button.append(letter, label);
-        }
+        const letter = document.createElement("b");
+        letter.textContent = "ABC"[index];
+        button.append(letter, label);
         button.setAttribute("aria-pressed", round.answers[i] === code);
         button.onclick = () => {
           if (locked || i !== round.step) return;
@@ -201,22 +156,18 @@
           for (const opt of $("options").children)
             opt.setAttribute("aria-pressed", opt === button);
           round.answers[i] = code;
-          trimTrip();
           if (!round.editing) keep();
           setTimeout(() => {
             locked = false;
-            if (round.editing && round.answers.length < book.questions.length) {
-              round.editing = false;
-              round.step = round.answers.length;
-              question();
-              return;
-            }
             if (round.editing || i === book.questions.length - 1) {
-              if (round.editing && round.before !== code) {
+              const changed = round.editing && round.before !== code;
+              if (changed) {
                 round.job = null;
                 round.selected = null;
+                delete round.frame;
+                delete round.poses;
               }
-              result();
+              result(!round.editing || changed);
             } else {
               round.step++;
               question();
@@ -237,21 +188,41 @@
   const canDraw = () => !!(book.consent && released());
   const sceneOnly = () => !book.proof && !released();
   const proofOnly = () => book.proof && !released();
-  const looks = () =>
-    book.album
-      ? tripQuestion(book, round.answers, 11).options.map((o) => o[0])
-      : profile().pair.slice(match.style * 2, match.style * 2 + 2);
-  const key = () => [match.profile, match.frame, round.selected].join("-");
-  function result() {
+  // 试装仅改变显示中的海报。原始匹配与十二个回答始终保持独立。
+  const activeFrame = () => (book.album ? round.frame : match.frame);
+  const locationId = () => profile().scenes[activeFrame()];
+  const looks = () => {
+    if (!book.album)
+      return profile().pair.slice(match.style * 2, match.style * 2 + 2);
+    const first =
+      activeFrame() === match.frame
+        ? match.look
+        : profile().preferred[activeFrame()];
+    return [...new Set([first, ...book.locations[locationId()].looks])];
+  };
+  const key = () => [match.profile, activeFrame(), round.selected].join("-");
+  const customized = () =>
+    book.album &&
+    (activeFrame() !== match.frame || round.selected !== match.look);
+  function result(reveal = false) {
     round.editing = false;
     match = matchTrip(book, round.answers);
     if (!match) return question();
     const p = profile();
     if (!released() || book.pictures) round.job = null;
-    if (book.album) round.selected = match.look;
-    else if (!looks().includes(round.selected))
+    if (book.album) {
+      if (![0, 1].includes(round.frame)) round.frame = match.frame;
+      if (!looks().includes(round.selected)) round.selected = looks()[0];
+      if (
+        !round.poses ||
+        typeof round.poses !== "object" ||
+        Array.isArray(round.poses)
+      )
+        round.poses = {};
+    } else if (!looks().includes(round.selected))
       round.selected = looks()[p.first];
-    page("result");
+    const intro = book.album && reveal;
+    page(intro ? "darkroom" : "result");
     $("issued").textContent =
       "你的旅行人格   /   NO. " +
       pad(Object.keys(book.profiles).indexOf(match.profile) + 1);
@@ -293,8 +264,8 @@
     $("task").hidden = true;
     $("recover").hidden = true;
     $("openPhoto").hidden = !canDraw();
-    $("name").focus({ preventScroll: true });
-    paint();
+    if (!intro) $("name").focus({ preventScroll: true });
+    paint(undefined, intro);
     if (round.job) {
       status("正在恢复创作进度…", true);
       if (round.job.id) poll();
@@ -306,7 +277,7 @@
     $("vehicle").textContent = p.name;
     if (!sceneOnly()) {
       const color = document.createElement("span");
-      color.textContent = " · " + p.colors[match.frame];
+      color.textContent = " · " + p.colors[activeFrame()];
       $("vehicle").append(color);
     }
     $("locations").hidden = !book.album;
@@ -316,16 +287,14 @@
           const b = document.createElement("button");
           const loc = book.locations[code];
           b.textContent = loc.place + " · " + loc.subject;
-          b.setAttribute("aria-pressed", index === match.frame);
+          b.setAttribute("aria-pressed", index === activeFrame());
           b.onclick = () => {
-            if (index === match.frame) return;
-            round.answers[10] = code;
-            const remembered = round.poses?.[code] || round.selected;
-            round.answers[11] = loc.looks.includes(remembered)
+            if (index === activeFrame()) return;
+            round.frame = index;
+            const remembered = round.poses[code] || round.selected;
+            round.selected = loc.looks.includes(remembered)
               ? remembered
-              : p.preferred[index];
-            match = matchTrip(book, round.answers);
-            round.selected = match.look;
+              : looks()[0];
             controls();
             keep();
             paint();
@@ -333,7 +302,7 @@
           return b;
         }),
       );
-      (round.poses ||= {})[round.answers[10]] = round.selected;
+      round.poses[locationId()] = round.selected;
     }
     $("looks").hidden = sceneOnly();
     $("looks").replaceChildren(
@@ -354,11 +323,7 @@
         b.onclick = () => {
           if (look === round.selected || round.job) return;
           round.selected = look;
-          if (book.album) {
-            round.answers[11] = look;
-            round.poses[round.answers[10]] = look;
-            match = matchTrip(book, round.answers);
-          }
+          if (book.album) round.poses[locationId()] = look;
           keep();
           paint();
         };
@@ -366,7 +331,19 @@
       }),
     );
   }
-  function paint(url) {
+  $("original").onclick = () => {
+    if (!customized()) return;
+    round.frame = match.frame;
+    round.selected = match.look;
+    round.poses = {};
+    controls();
+    keep();
+    paint();
+    $("looks")
+      .querySelector('[aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
+  };
+  function paint(url, intro = false) {
     const turn = ++painting,
       id = key(),
       poster = $("poster"),
@@ -376,20 +353,42 @@
       (book.pictures
         ? picture(id)
         : (book.album ? "/road/issue/" : "/road/sample/") + id + ".png");
-    const setting = profile().scenes[match.frame],
+    const setting = locationId(),
       outfit = book.outfits[round.selected];
     const loc = book.locations?.[setting];
+    $("original").hidden = !customized();
     if (book.album) {
-      $("styling").textContent =
-        "你选了" +
-        loc.place +
-        "的「" +
-        loc.subject +
-        "」，想" +
-        book.phrases[round.selected] +
-        "。这张照片里，你穿的是" +
-        outfit +
+      const initial = book.locations[profile().scenes[match.frame]];
+      const moment = (i) =>
+        book.questions[i].options.find(([v]) => v === round.answers[i])[4];
+      // 解释原始匹配的那一帧。试装后仍能读到最初的故事。
+      const memory = document.createElement("span");
+      memory.textContent =
+        "一年后，你" +
+        moment(11) +
+        "。那天的你" +
+        book.phrases[match.look] +
         "。";
+      $("styling").replaceChildren(
+        "告别前，你" + moment(10) + "。镜头跟着你" + initial.prompt + "。",
+        memory,
+      );
+      const describe = (title, location, look) => {
+        const row = document.createElement("span");
+        row.className = "setting";
+        const label = document.createElement("strong");
+        label.textContent = title;
+        const names = document.createElement("span");
+        names.append(
+          location.place + " · " + location.subject,
+          document.createElement("br"),
+          book.outfits[look] + " · " + book.actions[look],
+        );
+        row.append(label, names);
+        $("styling").append(row);
+      };
+      describe("初次匹配", initial, match.look);
+      if (customized()) describe("当前试装", loc, round.selected);
     } else if (sceneOnly()) {
       $("styling").textContent =
         "为你选了" +
@@ -399,7 +398,7 @@
         "。这款车型的合照还在准备，先送你一张风景版。";
     } else {
       $("styling").textContent =
-        (match.frame
+        (activeFrame()
           ? "你想看近处的细节，画面就停在"
           : "你想给想象留点天空，于是选了") +
         setting +
@@ -420,16 +419,43 @@
     $("share").hidden = true;
     save.removeAttribute("href");
     save.setAttribute("aria-disabled", "true");
+    // 印章和海报下载同时开始。首次揭晓前隐藏标题、车型和换装按钮。
+    const printed =
+      intro && $("darkroom").getAnimations
+        ? Promise.all(
+            $("darkroom")
+              .getAnimations({ subtree: true })
+              .map((animation) => animation.finished.catch(() => {})),
+          )
+        : null;
+    const uncover = () => {
+      if (!intro) return;
+      intro = false;
+      page("result");
+      $("name").focus({ preventScroll: true });
+    };
     const image = new Image();
-    image.onload = () => {
+    // 网络慢时也可以回看结果和手动重试。迟到的旧图不得覆盖新选择。
+    const failed = () => {
       if (turn !== painting) return;
-      poster.src = src;
-      poster.alt = [
+      uncover();
+      $("develop").textContent = "海报暂时没能加载，称号已经保留";
+      $("mount").setAttribute("aria-busy", "false");
+      $("reloadPic").hidden = false;
+      $("reloadPic").onclick = () => paint(url);
+    };
+    const timeout = intro ? setTimeout(failed, 10000) : null;
+    image.onload = async () => {
+      clearTimeout(timeout);
+      if (printed) await printed;
+      if (turn !== painting) return;
+      image.id = "poster";
+      image.alt = [
         profile().title,
-        (book.album ? profile().quotes[match.frame] : profile().quote).replace(
-          /。$/,
-          "",
-        ),
+        (book.album
+          ? profile().quotes[activeFrame()]
+          : profile().quote
+        ).replace(/。$/, ""),
         profile().name,
         ...(book.album
           ? [loc.place, loc.subject, book.actions[round.selected]]
@@ -440,7 +466,9 @@
       ].join("，");
       $("develop").hidden = true;
       $("mount").setAttribute("aria-busy", "false");
-      poster.hidden = false;
+      $("reloadPic").hidden = true;
+      image.onload = image.onerror = null;
+      poster.replaceWith(image);
       save.href = src;
       save.download =
         "我的旅行人格-" +
@@ -461,14 +489,12 @@
             : proofOnly()
               ? "本地试样 · 车色待审，仅供内部体验"
               : "这是示例人物，长按海报也能保存";
-      bounce(poster);
+      uncover();
+      bounce(image);
     };
     image.onerror = () => {
-      if (turn !== painting) return;
-      $("develop").textContent = "海报暂时没能加载，称号已经保留";
-      $("mount").setAttribute("aria-busy", "false");
-      $("reloadPic").hidden = false;
-      $("reloadPic").onclick = () => paint(url);
+      clearTimeout(timeout);
+      failed();
     };
     image.src = src;
   }
@@ -519,6 +545,7 @@
     )
       return;
     clearTimeout(timer);
+    painting++;
     round = empty();
     question();
   };
@@ -719,11 +746,12 @@
       book =
         window.tripBook ||
         (await api(classic ? "/road/classic-book" : "/road/book"));
-      storageKey = book.album ? "hima.trip.3" : "hima.trip.2";
+      storageKey = book.album ? "hima.trip.3.1" : "hima.trip.2";
       setIssue();
       round = recover();
       $("loading").hidden = true;
-      if (round.page === "result") result();
+      if (round.page === "darkroom") result(true);
+      else if (round.page === "result") result();
       else if (round.page === "quiz") question();
       else enter();
     } catch {

@@ -1,7 +1,7 @@
 (async () => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const book = window.tripBook || (await fetch("/road/book").then((r) => r.json()));
+  const book = window.tripBook || (await fetch("/road/guide-book").then((r) => r.json()));
   const { profiles, pictures, questions, outfits } = book;
   const all = Object.keys(profiles);
   const brands = ["问界", "智界", "享界", "尊界", "尚界"];
@@ -11,7 +11,6 @@
     pictures ? pictures[key] : (album ? "/road/issue/" : "/road/sample/") + key + ".png";
   const cue = (key) => (pictures ? pictures[key] : "/road/issue/" + key + ".webp");
   const place = (key) => (album ? locations[key].place + " · " + locations[key].subject : key);
-  const cues = (p, frame) => [...p.signals.slice(0, 10), p.scenes[frame]];
   const label = (look) => (album ? actions[look] + " · " + outfits[look] : outfits[look]);
   if (album) {
     document.body.classList.add("album");
@@ -20,7 +19,7 @@
       "五界的 22 位旅行搭档，12 处风景，12 套穿搭动作。点开海报，换一处取景试试。";
     $("outfitLabel").textContent = "入镜";
     $("exampleHelp").textContent =
-      "这是一种能得到这张海报的答法。红色标出四项关键选择，最后两题会跟着取景和动作一起变。";
+      "这是一套能直接匹配出当前海报的答法。红色标出命中的关键项，最后两题仍然是普通情境题。";
     $("previewNote").textContent =
       "年款及特别版单列。称号和故事为游戏创作，虚构人物与新场景仅供内部试装。";
     for (const code of all)
@@ -112,7 +111,7 @@
       $("car").replaceChildren(p.name, el("span", " · " + p.colors[frame]));
       $("view").src = src([code, frame, look].join("-"));
       $("view").alt = [p.title, p.name, place(p.scenes[frame]), label(look)].join(" · ");
-      const answers = album ? [...cues(p, frame), look] : [...p.signals];
+      const answers = album ? [...book.examples[[code, frame, look].join("-")]] : [...p.signals];
       $("route").replaceChildren(
         ...questions.map((_, i) => {
           const q = tripQuestion(book, answers, i);
@@ -124,7 +123,7 @@
                 ? q.options[frame]
                 : q.options[Math.floor(p.pair.indexOf(look) / 2)];
           const item = document.createElement("li");
-          if (p.keys.includes(n)) item.className = "key";
+          if (p.keys.includes(n) && p.signals[i] === answers[i]) item.className = "key";
           item.append(el("b", number(n) + "   " + "ABCDE"[q.options.indexOf(opt)]), opt[1]);
           return item;
         }),
@@ -133,7 +132,7 @@
     tabs("places", p.scenes.map(place), frame, (i) => {
       frame = i;
       const options = album
-        ? tripQuestion(book, cues(p, frame), 11).options.map((o) => o[0])
+        ? [...new Set([p.preferred[frame], ...locations[p.scenes[frame]].looks])]
         : p.pair;
       tabs("outfits", options.map(label), Math.max(0, options.indexOf(look)), (j) => {
         look = options[j];
@@ -150,61 +149,70 @@
     link.onclick = () => openCard(all.indexOf(code));
     return link;
   }
-  let lensFrame = 0;
-  $("lensModel").onchange = () => {
-    lensFrame = 0;
-    printQuestion(step);
-  };
+  // 图鉴里锁定同一组前十题，只改一题，展示这次选择对初次揭晓的影响。
+  let otherAnswer = "b";
+  $("lensModel").onchange = () => printQuestion(step);
   function printQuestion(i) {
-    const illustrate = album && !!questions[i].axis;
+    const illustrate = album && i >= 10;
     const car = illustrate ? $("lensModel").value : "m06";
     const model = profiles[car];
-    const q = illustrate ? tripQuestion(book, cues(model, lensFrame), i) : questions[i],
+    const q = questions[i],
       n = i + 1;
     $("lens").hidden = !illustrate;
-    $("lensFrame").hidden = q.axis !== "pose";
-    if (q.axis === "pose") {
-      tabs("lensFrame", model.scenes.map(place), lensFrame, (selected) => {
-        if (lensFrame !== selected) {
-          lensFrame = selected;
-          printQuestion(i);
-        }
-      });
+    if (illustrate) {
+      const other = questions[i === 10 ? 11 : 10];
+      tabs(
+        "lensFrame",
+        other.options.map(([v, , tag]) => (i === 10 ? "12" : "11") + v.toUpperCase() + " · " + tag),
+        other.options.findIndex(([v]) => v === otherAnswer),
+        (selected) => {
+          const val = other.options[selected][0];
+          if (otherAnswer !== val) {
+            otherAnswer = val;
+            printQuestion(i);
+          }
+        },
+      );
     }
     $("station").textContent = "第 " + number(n) + " 站   /   " + q.when;
     $("scene").textContent = q.question;
     $("rule").textContent = illustrate
-      ? q.axis === "frame"
-        ? "前十题选出「" + model.title + "」。这两处风景各有自己的车色和寄语，下面展示推荐造型。"
-        : "来到" +
-          place(model.scenes[lensFrame]) +
-          "。点上方的另一处取景可换一组动作，称号和车型会保留。"
+      ? "固定「" +
+        model.title +
+        "」的前十题示例和上方第 " +
+        (i === 10 ? "12" : "11") +
+        " 题的回答，只换这一题。" +
+        (i === 10
+          ? "告别时的心情和之前的旅途偏好一起影响取景，两种心情也可能通向同一站。"
+          : "回忆方式和之前的偏好一起影响穿搭与姿态。答题时只出现文字选项。")
       : q.axis
         ? "这题只决定" +
           (q.axis === "frame" ? "取景和配色" : "穿搭风格") +
           "，称号和车型不变。下面以问界 M6 的「晴天调色师」为例。"
         : "关键选择加 3 分，其他契合项加 2 分。至少命中四项关键选择中的两项，再比较十道题总分。点开车型可看具体要求。";
-    $("branches").classList.toggle("artwork", !!q.axis);
-    $("branches").classList.toggle("pose", q.axis === "pose");
+    $("branches").classList.toggle("artwork", !!q.axis || illustrate);
+    $("branches").classList.toggle("pose", illustrate);
     $("branches").replaceChildren(
       ...q.options.map(([value, text, trait], index) => {
         const block = document.createElement("section");
         const top = el("div", "");
         top.append(el("b", "ABCDE"[index]), el("strong", trait));
         block.append(top, el("h3", text));
-        if (q.axis) {
-          const frame = q.axis === "frame" ? index : album ? lensFrame : 1;
-          const look = album
-            ? q.axis === "pose"
-              ? value
-              : model.preferred[frame]
+        if (illustrate || q.axis) {
+          const sample = illustrate
+            ? matchTrip(book, [
+                ...model.signals.slice(0, 10),
+                ...(i === 10 ? [value, otherAnswer] : [otherAnswer, value]),
+              ])
+            : null;
+          const frame = illustrate ? sample.frame : q.axis === "frame" ? index : 1;
+          const look = illustrate
+            ? sample.look
             : model.pair[(q.axis === "style" ? index * 2 : 0) + 1];
           const img = new Image();
           img.src = src([car, frame, look].join("-"));
           img.alt =
-            q.axis === "pose"
-              ? outfits[look] + " · " + model.colors[frame]
-              : model.colors[frame] + " · " + label(look);
+            (illustrate ? place(model.scenes[frame]) : model.colors[frame]) + " · " + label(look);
           block.append(img, el("p", img.alt));
           return block;
         }

@@ -240,7 +240,7 @@ class RoadFlowTests(unittest.TestCase):
         self.assertEqual(set(book["released"]), {"g09", "s8d", "v68"})
         self.assertEqual(book["consent"], road.CONSENT)
         self.assertEqual(kind(), "scene")
-        for path in ("guide", "gallery.css", "gallery.js"):
+        for path in ("guide", "guide-book", "gallery.css", "gallery.js"):
             with self.assertRaises(urllib.error.HTTPError) as error:
                 get(path)
             self.assertEqual(error.exception.code, 404)
@@ -275,6 +275,14 @@ class RoadFlowTests(unittest.TestCase):
         self.server.road_review = True
         online.reset_mock()
         self.assertEqual(json.loads(get("book")), album.ALBUM)
+        self.assertNotIn("examples", album.ALBUM)
+        self.assertEqual(json.loads(get("guide-book"))["examples"], album.EXAMPLES)
+        self.assertEqual(set(album.EXAMPLES), set(album.CHOICES))
+        for key, route in album.EXAMPLES.items():
+            self.assertRegex(route, "^[abc]{12}$", key)
+        with self.assertRaises(urllib.error.HTTPError) as err:
+            get("guide-book", {"X-Forwarded-Host": "example.invalid"})
+        self.assertEqual(err.exception.code, 404)
         online.assert_not_called()
         self.assertEqual(json.loads(get("classic-book"))["consent"], road.CONSENT)
         for path in paths[2:]:
